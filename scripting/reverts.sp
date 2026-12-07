@@ -1236,7 +1236,7 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFProjectile_EnergyRing_ShouldPenetrate);
 
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) {
+	if (VALIDATE_PATCH(patch_DroppedWeapon)) {
 		VALIDATE_HANDLE(dhook_CTFDroppedWeapon_Create);
 		VALIDATE_HANDLE(dhook_CTFAmmoPack_MakeHolidayPack);
 	}
@@ -1275,7 +1275,7 @@ public void OnPluginStart() {
 	dhook_CTFProjectile_EnergyRing_ShouldPenetrate.Enable(Hook_Pre, DHookCallback_CTFProjectile_EnergyRing_ShouldPenetrate_Pre);
 
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) {
+	if (VALIDATE_PATCH(patch_DroppedWeapon)) {
 		dhook_CTFDroppedWeapon_Create.Enable(Hook_Pre, DHookCallback_CTFDroppedWeapon_Create);
 		dhook_CTFAmmoPack_MakeHolidayPack.Enable(Hook_Pre, DHookCallback_CTFAmmoPack_MakeHolidayPack);
 	}
