@@ -752,6 +752,8 @@ public void OnPluginStart() {
 		VALIDATE_PATCH(patch_RevertFlamethrowers_Density_OnCollide)
 	) {
 		ItemDefine("flamethrower", "Flamethrower_PreBM", CLASSFLAG_PYRO | ITEMFLAG_MEMPATCH, Feat_Flamethrower);
+	} else {
+		LogError("Flamethrower revert will be unavailable");
 	}
 #endif
 	ItemDefine("grenade", "Grenade_Pre2014", CLASSFLAG_DEMOMAN | ITEMFLAG_DISABLED, Feat_Grenade);
@@ -864,6 +866,8 @@ public void OnPluginStart() {
 #if defined MEMORY_PATCHES
 	if (VALIDATE_PATCH(patch_RevertIronBomber_PipeHitbox)) {
 		ItemDefine("ironbomber", "IronBomber_Pre2022", CLASSFLAG_DEMOMAN | ITEMFLAG_DISABLED | ITEMFLAG_MEMPATCH, Wep_IronBomber);
+	} else {
+		LogError("Iron Bomber revert will be unavailable");
 	}
 #endif
 	ItemDefine("jag", "Jag_PreTB", CLASSFLAG_ENGINEER, Wep_Jag);
@@ -876,6 +880,8 @@ public void OnPluginStart() {
 #if defined MEMORY_PATCHES
 	if (VALIDATE_PATCH(patch_RevertMadMilk_ChgFloatAddr)) {
 		ItemDefine("madmilk", "MadMilk_Release", CLASSFLAG_SCOUT | ITEMFLAG_MEMPATCH, Wep_MadMilk);
+	} else {
+		LogError("Mad Milk revert will be unavailable");
 	}
 #endif
 	ItemDefine("gardener", "Gardener_PreTB", CLASSFLAG_SOLDIER, Wep_MarketGardener);
@@ -960,6 +966,8 @@ public void OnPluginStart() {
 		VALIDATE_PATCH(patch_RevertWranglerSpreadCone_SSE)
 	) {
 		ItemVariant(Wep_Wrangler, "Wrangler_Release");
+	} else {
+		LogError("Release Wrangler revert will be unavailable");
 	}
 #endif
 	ItemDefine("eternal", "Eternal_PreJI", CLASSFLAG_SPY, Wep_EternalReward);
@@ -1115,21 +1123,12 @@ public void OnPluginStart() {
 		dhook_CTFPlayer_ApplyAbsVelocityImpulse = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyAbsVelocityImpulse");
 		dhook_CTFProjectile_EnergyRing_ShouldPenetrate = DynamicDetour.FromConf(conf, "CTFProjectile_EnergyRing::ShouldPenetrate");
 
-		#define VALIDATE_OFFSET(%1) hook_fail |= ValidateOffset(#%1, %1)
-
 		CTFPlayer_m_flTauntNextStartTime = GameConfGetOffset(conf, "CTFPlayer.m_flTauntNextStartTime");
 		CGameTrace_m_pEnt = view_as<Address>(GameConfGetOffset(conf, "CGameTrace.m_pEnt"));
 		CTakeDamageInfo_m_hWeapon = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_hWeapon"));
 		CTakeDamageInfo_m_flDamage = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_flDamage"));
 		CTakeDamageInfo_m_bitsDamageType = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_bitsDamageType"));
 		CTakeDamageInfo_m_iDamageCustom = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_iDamageCustom"));
-
-		VALIDATE_OFFSET(CTFPlayer_m_flTauntNextStartTime);
-		VALIDATE_OFFSET(CGameTrace_m_pEnt);
-		VALIDATE_OFFSET(CTakeDamageInfo_m_hWeapon);
-		VALIDATE_OFFSET(CTakeDamageInfo_m_flDamage);
-		VALIDATE_OFFSET(CTakeDamageInfo_m_bitsDamageType);
-		VALIDATE_OFFSET(CTakeDamageInfo_m_iDamageCustom);
 
 		delete conf;
 	}
@@ -1163,7 +1162,15 @@ public void OnPluginStart() {
 
 	// this is done this way so all failures are logged simultaneously rather than one by one
 	// helps for fixing update breakage
-	#define VALIDATE_HANDLE(%1) hook_fail |= ValidateHandle(#%1, %1)
+	#define VALIDATE_OFFSET(%1) hook_fail |= !ValidateOffset(#%1, %1)
+	#define VALIDATE_HANDLE(%1) hook_fail |= !ValidateHandle(#%1, %1)
+
+	VALIDATE_OFFSET(CTFPlayer_m_flTauntNextStartTime);
+	VALIDATE_OFFSET(CGameTrace_m_pEnt);
+	VALIDATE_OFFSET(CTakeDamageInfo_m_hWeapon);
+	VALIDATE_OFFSET(CTakeDamageInfo_m_flDamage);
+	VALIDATE_OFFSET(CTakeDamageInfo_m_bitsDamageType);
+	VALIDATE_OFFSET(CTakeDamageInfo_m_iDamageCustom);
 
 	VALIDATE_HANDLE(sdkcall_JarExplode);
 	VALIDATE_HANDLE(sdkcall_GetMaxHealth);
@@ -1363,17 +1370,17 @@ public void OnConfigsExecuted() {
 bool ValidateOffset(const char[] name, any offset) {
 	if (offset == -1) {
 		LogError("Failed to load %s offset", name);
-		return true;
+		return false;
 	}
-	return false;
+	return true;
 }
 
 bool ValidateHandle(const char[] name, Handle handle) {
 	if (handle == null) {
 		LogError("Failed to create %s", name);
-		return true;
+		return false;
 	}
-	return false;
+	return true;
 }
 
 #if defined MEMORY_PATCHES
