@@ -404,6 +404,19 @@ DynamicDetour dhook_CTFProjectile_EnergyRing_ShouldPenetrate;
 
 #if defined MEMORY_PATCHES
 bool g_bPatchesAvailable;
+#define VALIDATE_PATCH(%1) g_bPatchesAvailable && ValidatePatch(#%1, %1)
+
+bool ValidatePatch(const char[] name, MemoryPatch patch) {
+	if (ValidateAndNullCheck(patch) == false) {
+		LogError("Failed to create %s", name);
+		return false;
+	}
+	return true;
+}
+
+bool ValidateAndNullCheck(MemoryPatch patch) {
+	return patch != null && patch.Validate();
+}
 
 MemoryPatch patch_RevertDragonsFury_CenterHitForBonusDmg;
 
@@ -673,8 +686,28 @@ public void OnPluginStart() {
 		if (conf == null) {
 			g_bPatchesAvailable = false;
 			LogError("memorypatch_reverts.txt unavailable, using patchless fallbacks");
+		} else {
+			patch_RevertDragonsFury_CenterHitForBonusDmg = MemoryPatch.CreateFromConf(conf, "CTFProjectile_BallOfFire::Burn_SkipCenterHitRequirement");
+			patch_RevertFlamethrowers_Density_DmgScale = MemoryPatch.CreateFromConf(conf, "CTFFlameManager::GetFlameDamageScale_SkipDensityClampingFlameDamage");
+			patch_RevertFlamethrowers_Density_OnCollide = MemoryPatch.CreateFromConf(conf, "CTFFlameManager::OnCollide_SkipDensityClampingFlameDamage");
+			patch_RevertMadMilk_ChgFloatAddr = MemoryPatch.CreateFromConf(conf, "CTFWeaponBase::ApplyOnHitAttributes_Milk_HealAmount");
+			patch_RevertIronBomber_PipeHitbox = MemoryPatch.CreateFromConf(conf, "CTFWeaponBaseGun::FirePipeBomb_IronBomberHitboxRevert");
+			if (operatingSystem == WINDOWS) {
+				patch_RevertWranglerSpreadCone_X = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeX");
+				patch_RevertWranglerSpreadCone_Y = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeY");
+				patch_RevertWranglerSpreadCone_Z = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeZ");
+			} else {
+				patch_RevertWranglerSpreadCone_SSE = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeSSE");
+			}
+			patch_RevertSteakCapValue = MemoryPatch.CreateFromConf(conf, "CTFPlayer::TeamFortress_CalculateMaxSpeed_SteakCapValue");
+			patch_RevertSteakBoostValue = MemoryPatch.CreateFromConf(conf, "CTFPlayer::TeamFortress_CalculateMaxSpeed_SteakBoostValue");
+
+			patch_DroppedWeapon = MemoryPatch.CreateFromConf(conf, "CTFPlayer::DropAmmoPack");
+			dhook_CTFDroppedWeapon_Create = DynamicDetour.FromConf(conf, "CTFDroppedWeapon::Create");
+			dhook_CTFAmmoPack_MakeHolidayPack = DynamicDetour.FromConf(conf, "CTFAmmoPack::MakeHolidayPack");
+
+			delete conf;
 		}
-		delete conf;
 	} else {
 		LogMessage("SourceScramble unavailable, using patchless fallbacks");
 	}
@@ -705,7 +738,7 @@ public void OnPluginStart() {
 	cvar_enable_shortstop_shove = CreateConVar("sm_reverts__enable_shortstop_shove", "0", (PLUGIN_NAME ... " - Enable alt-fire shove for reverted Shortstop"), _, true, 0.0, true, 1.0);
 	cvar_enable_shortstop_shove.AddChangeHook(OnShortstopShoveCvarChange);
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) {
+	if (VALIDATE_PATCH(patch_DroppedWeapon)) {
 		cvar_dropped_weapon_enable = CreateConVar("sm_reverts__enable_dropped_weapon", "0", (PLUGIN_NAME ... " - Revert dropped weapons to be ammo pickups"), _, true, 0.0, true, 1.0);
 		cvar_dropped_weapon_enable.AddChangeHook(OnDroppedWeaponCvarChange);
 	}
@@ -714,7 +747,12 @@ public void OnPluginStart() {
 	// Generic class features
 	ItemDefine("airblast", "Airblast_PreJI", CLASSFLAG_PYRO, Feat_Airblast);
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) ItemDefine("flamethrower", "Flamethrower_PreBM", CLASSFLAG_PYRO | ITEMFLAG_MEMPATCH, Feat_Flamethrower);
+	if (
+		VALIDATE_PATCH(patch_RevertFlamethrowers_Density_DmgScale) &&
+		VALIDATE_PATCH(patch_RevertFlamethrowers_Density_OnCollide)
+	) {
+		ItemDefine("flamethrower", "Flamethrower_PreBM", CLASSFLAG_PYRO | ITEMFLAG_MEMPATCH, Feat_Flamethrower);
+	}
 #endif
 	ItemDefine("grenade", "Grenade_Pre2014", CLASSFLAG_DEMOMAN | ITEMFLAG_DISABLED, Feat_Grenade);
 	ItemDefine("lunchbox", "Lunchbox_Pre2012", CLASSFLAG_HEAVY | ITEMFLAG_DISABLED, Feat_Lunchbox);
@@ -765,8 +803,16 @@ public void OnPluginStart() {
 	ItemDefine("brassbeast", "BrassBeast_PreMYM", CLASSFLAG_HEAVY, Wep_BrassBeast);
 	ItemDefine("bushwacka", "Bushwacka_PreLW", CLASSFLAG_SNIPER, Wep_Bushwacka);
 	ItemVariant(Wep_Bushwacka, "Bushwacka_PreGM");
-	ItemDefine("buffalosteak", "BuffaloSteak_PreMYM", CLASSFLAG_HEAVY | ITEMFLAG_MEMPATCH, Wep_BuffaloSteak);
+	ItemDefine("buffalosteak", "BuffaloSteak_PreMYM", CLASSFLAG_HEAVY, Wep_BuffaloSteak);
 	ItemVariant(Wep_BuffaloSteak, "BuffaloSteak_Release");
+#if defined MEMORY_PATCHES
+	if (
+		VALIDATE_PATCH(patch_RevertSteakBoostValue) &&
+		VALIDATE_PATCH(patch_RevertSteakCapValue)
+	) {
+		items[Wep_BuffaloSteak].flags |= ITEMFLAG_MEMPATCH;
+	}
+#endif
 	ItemDefine("buffbanner", "BuffBanner_Release", CLASSFLAG_SOLDIER | ITEMFLAG_DISABLED, Wep_BuffBanner);
 	ItemDefine("targe", "Targe_PreTB", CLASSFLAG_DEMOMAN, Wep_CharginTarge);
 	ItemDefine("claidheamh", "Claidheamh_PreTB", CLASSFLAG_DEMOMAN, Wep_Claidheamh);
@@ -789,7 +835,7 @@ public void OnPluginStart() {
 	ItemDefine("directhit", "DirectHit_PreJI", CLASSFLAG_SOLDIER, Wep_DirectHit);
 	ItemDefine("disciplinary", "Disciplinary_PreMYM", CLASSFLAG_SOLDIER, Wep_Disciplinary);
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) {
+	if (VALIDATE_PATCH(patch_RevertDragonsFury_CenterHitForBonusDmg)) {
 		ItemDefine("dragonfury", "DragonFury_Release", CLASSFLAG_PYRO | ITEMFLAG_MEMPATCH, Wep_DragonFury);
 		ItemVariant(Wep_DragonFury, "DragonFury_Release_Patchless");
 	}
@@ -816,7 +862,9 @@ public void OnPluginStart() {
 	ItemDefine("zatoichi", "Zatoichi_PreTB", CLASSFLAG_SOLDIER | CLASSFLAG_DEMOMAN, Wep_Zatoichi);
 	ItemDefine("huntsman", "Huntsman_Pre2013", CLASSFLAG_SNIPER, Wep_Huntsman);
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) ItemDefine("ironbomber", "IronBomber_Pre2022", CLASSFLAG_DEMOMAN | ITEMFLAG_DISABLED | ITEMFLAG_MEMPATCH, Wep_IronBomber);
+	if (VALIDATE_PATCH(patch_RevertIronBomber_PipeHitbox)) {
+		ItemDefine("ironbomber", "IronBomber_Pre2022", CLASSFLAG_DEMOMAN | ITEMFLAG_DISABLED | ITEMFLAG_MEMPATCH, Wep_IronBomber);
+	}
 #endif
 	ItemDefine("jag", "Jag_PreTB", CLASSFLAG_ENGINEER, Wep_Jag);
 	ItemVariant(Wep_Jag, "Jag_PreGM");
@@ -826,7 +874,9 @@ public void OnPluginStart() {
 	ItemDefine("cannon", "Cannon_PreTB", CLASSFLAG_DEMOMAN, Wep_LooseCannon);
 	ItemVariant(Wep_LooseCannon, "Cannon_Pre2013");
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) ItemDefine("madmilk", "MadMilk_Release", CLASSFLAG_SCOUT | ITEMFLAG_MEMPATCH, Wep_MadMilk);
+	if (VALIDATE_PATCH(patch_RevertMadMilk_ChgFloatAddr)) {
+		ItemDefine("madmilk", "MadMilk_Release", CLASSFLAG_SCOUT | ITEMFLAG_MEMPATCH, Wep_MadMilk);
+	}
 #endif
 	ItemDefine("gardener", "Gardener_PreTB", CLASSFLAG_SOLDIER, Wep_MarketGardener);
 	ItemDefine("natascha", "Natascha_PreMYM", CLASSFLAG_HEAVY, Wep_Natascha);
@@ -901,7 +951,16 @@ public void OnPluginStart() {
 	ItemDefine("wrangler", "Wrangler_PreGM", CLASSFLAG_ENGINEER | ITEMFLAG_MEMPATCH, Wep_Wrangler);
 	ItemVariant(Wep_Wrangler, "Wrangler_PreLW");
 #if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) ItemVariant(Wep_Wrangler, "Wrangler_Release");
+	if (
+		operatingSystem == WINDOWS &&
+		VALIDATE_PATCH(patch_RevertWranglerSpreadCone_X) &&
+		VALIDATE_PATCH(patch_RevertWranglerSpreadCone_Y) &&
+		VALIDATE_PATCH(patch_RevertWranglerSpreadCone_Z)
+		||
+		VALIDATE_PATCH(patch_RevertWranglerSpreadCone_SSE)
+	) {
+		ItemVariant(Wep_Wrangler, "Wrangler_Release");
+	}
 #endif
 	ItemDefine("eternal", "Eternal_PreJI", CLASSFLAG_SPY, Wep_EternalReward);
 
@@ -1075,40 +1134,6 @@ public void OnPluginStart() {
 		delete conf;
 	}
 
-#if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) {
-		conf = new GameData("memorypatch_reverts");
-
-		if (conf == null) {
-			g_bPatchesAvailable = false;
-			LogError("Failed to load memorypatch_reverts.txt conf!");
-		}
-
-		if (g_bPatchesAvailable) {
-			patch_RevertDragonsFury_CenterHitForBonusDmg = MemoryPatch.CreateFromConf(conf, "CTFProjectile_BallOfFire::Burn_SkipCenterHitRequirement");
-			patch_RevertFlamethrowers_Density_DmgScale = MemoryPatch.CreateFromConf(conf, "CTFFlameManager::GetFlameDamageScale_SkipDensityClampingFlameDamage");
-			patch_RevertFlamethrowers_Density_OnCollide = MemoryPatch.CreateFromConf(conf, "CTFFlameManager::OnCollide_SkipDensityClampingFlameDamage");
-			patch_RevertMadMilk_ChgFloatAddr = MemoryPatch.CreateFromConf(conf, "CTFWeaponBase::ApplyOnHitAttributes_Milk_HealAmount");
-			patch_RevertIronBomber_PipeHitbox = MemoryPatch.CreateFromConf(conf, "CTFWeaponBaseGun::FirePipeBomb_IronBomberHitboxRevert");
-			if (operatingSystem == WINDOWS) {
-				patch_RevertWranglerSpreadCone_X = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeX");
-				patch_RevertWranglerSpreadCone_Y = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeY");
-				patch_RevertWranglerSpreadCone_Z = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeZ");
-			} else {
-				patch_RevertWranglerSpreadCone_SSE = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeSSE");
-			}
-			patch_RevertSteakCapValue = MemoryPatch.CreateFromConf(conf, "CTFPlayer::TeamFortress_CalculateMaxSpeed_SteakCapValue");
-			patch_RevertSteakBoostValue = MemoryPatch.CreateFromConf(conf, "CTFPlayer::TeamFortress_CalculateMaxSpeed_SteakBoostValue");
-
-			patch_DroppedWeapon = MemoryPatch.CreateFromConf(conf, "CTFPlayer::DropAmmoPack");
-			dhook_CTFDroppedWeapon_Create = DynamicDetour.FromConf(conf, "CTFDroppedWeapon::Create");
-			dhook_CTFAmmoPack_MakeHolidayPack = DynamicDetour.FromConf(conf, "CTFAmmoPack::MakeHolidayPack");
-		}
-
-		delete conf;
-	}
-#endif
-
 	{
 		conf = LoadGameConfigFile("sdkhooks.games");
 
@@ -1139,7 +1164,6 @@ public void OnPluginStart() {
 	// this is done this way so all failures are logged simultaneously rather than one by one
 	// helps for fixing update breakage
 	#define VALIDATE_HANDLE(%1) hook_fail |= ValidateHandle(#%1, %1)
-	#define VALIDATE_PATCH(%1) hook_fail |= ValidatePatch(#%1, %1)
 
 	VALIDATE_HANDLE(sdkcall_JarExplode);
 	VALIDATE_HANDLE(sdkcall_GetMaxHealth);
@@ -1206,29 +1230,13 @@ public void OnPluginStart() {
 
 #if defined MEMORY_PATCHES
 	if (g_bPatchesAvailable) {
-		VALIDATE_PATCH(patch_RevertDragonsFury_CenterHitForBonusDmg);
-		VALIDATE_PATCH(patch_RevertFlamethrowers_Density_DmgScale);
-		VALIDATE_PATCH(patch_RevertFlamethrowers_Density_OnCollide);
-		VALIDATE_PATCH(patch_RevertMadMilk_ChgFloatAddr);
-		VALIDATE_PATCH(patch_RevertIronBomber_PipeHitbox);
-		if (operatingSystem == WINDOWS) {
-			VALIDATE_PATCH(patch_RevertWranglerSpreadCone_X);
-			VALIDATE_PATCH(patch_RevertWranglerSpreadCone_Y);
-			VALIDATE_PATCH(patch_RevertWranglerSpreadCone_Z);
-		} else {
-			VALIDATE_PATCH(patch_RevertWranglerSpreadCone_SSE);
-		}
-		VALIDATE_PATCH(patch_RevertSteakCapValue);
-		VALIDATE_PATCH(patch_RevertSteakBoostValue);
-
-		VALIDATE_PATCH(patch_DroppedWeapon);
 		VALIDATE_HANDLE(dhook_CTFDroppedWeapon_Create);
 		VALIDATE_HANDLE(dhook_CTFAmmoPack_MakeHolidayPack);
 	}
 #endif
 
 	if (hook_fail) {
-		LogError("Failed to load dhooks, sdkcalls or patches");
+		LogError("Failed to load handles or offsets");
 	}
 
 	dhook_CTFPlayer_CanDisguise.Enable(Hook_Post, DHookCallback_CTFPlayer_CanDisguise_Post);
@@ -1369,18 +1377,6 @@ bool ValidateHandle(const char[] name, Handle handle) {
 }
 
 #if defined MEMORY_PATCHES
-bool ValidatePatch(const char[] name, MemoryPatch patch) {
-	if (ValidateAndNullCheck(patch) == false) {
-		LogError("Failed to create %s", name);
-		return true;
-	}
-	return false;
-}
-
-bool ValidateAndNullCheck(MemoryPatch patch) {
-	return patch != null && patch.Validate();
-}
-
 void OnMemPatchCvarChanged(ConVar cvar, const char[] oldValue, const char[] newValue) {
 	for (int item = 0; item < NUM_ITEMS; item++) {
 		if (cvar == items[item].cvar) {
@@ -6179,6 +6175,7 @@ MRESReturn DHookCallback_CTFPlayer_CalculateMaxSpeed_Post(int client, DHookRetur
 		if (
 #if defined MEMORY_PATCHES
 			!g_bPatchesAvailable &&
+			(items[Wep_BuffaloSteak].flags & ITEMFLAG_MEMPATCH) == 0 &&
 #endif
 			ItemIsEnabled(Wep_BuffaloSteak) &&
 			TF2_GetPlayerClass(client) == TFClass_Heavy &&
