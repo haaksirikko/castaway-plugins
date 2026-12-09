@@ -109,6 +109,8 @@ int resistance_mapping[] =
 #define TF_CANNONBALL_FORCE_SCALE 80.0
 #define TF_CANNONBALL_FORCE_UPWARD 300.0
 #define GR_STATE_TEAM_WIN 5
+#define TF_MINIGUN_SPINUP_TIME 0.75
+#define TF_MINIGUN_PENALTY_PERIOD 1.0
 
 enum
 {
@@ -336,8 +338,6 @@ ConVar cvar_ref_weapon_medigun_charge_rate;
 
 Handle sdkcall_JarExplode;
 Handle sdkcall_GetMaxHealth;
-Handle sdkcall_CTFWeaponBaseGun_GetProjectileDamage;
-Handle sdkcall_CTFWeaponBaseGun_GetWeaponSpread;
 Handle sdkcall_CTFSniperRifle_SniperRifleChargeRateMod;
 Handle sdkcall_CTFWeaponBase_SecondaryAttack;
 
@@ -437,6 +437,8 @@ int CTFPlayerShared_m_fEnergyDrinkConsumeRate;
 int CTFStunBall_m_flCreationTime;
 int CTFPlayer_m_bIsTeleportingUsingEurekaEffect;
 int CTFPlayer_m_eEurekaTeleportTarget;
+int CTFMinigun_m_flStartedFiringAt;
+int CTFMinigun_m_flStartedWindUpAt;
 
 // Offsets loaded from gamedata
 int CTFPlayer_m_flTauntNextStartTime;
@@ -949,16 +951,6 @@ public void OnPluginStart() {
 		sdkcall_JarExplode = EndPrepSDKCall();
 
 		StartPrepSDKCall(SDKCall_Entity);
-		PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "CTFWeaponBaseGun::GetProjectileDamage");
-		PrepSDKCall_SetReturnInfo(SDKType_Float, SDKPass_Plain);
-		sdkcall_CTFWeaponBaseGun_GetProjectileDamage = EndPrepSDKCall();
-
-		StartPrepSDKCall(SDKCall_Entity);
-		PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "CTFWeaponBaseGun::GetWeaponSpread");
-		PrepSDKCall_SetReturnInfo(SDKType_Float, SDKPass_Plain);
-		sdkcall_CTFWeaponBaseGun_GetWeaponSpread = EndPrepSDKCall();
-
-		StartPrepSDKCall(SDKCall_Entity);
 		PrepSDKCall_SetFromConf(conf, SDKConf_Virtual, "CTFSniperRifle::SniperRifleChargeRateMod");
 		PrepSDKCall_SetReturnInfo(SDKType_Float, SDKPass_Plain);
 		sdkcall_CTFSniperRifle_SniperRifleChargeRateMod = EndPrepSDKCall();
@@ -1116,6 +1108,8 @@ public void OnPluginStart() {
 		CTFStunBall_m_flCreationTime = FindSendPropInfo("CTFStunBall", "m_iType") + 4;
 		CTFPlayer_m_bIsTeleportingUsingEurekaEffect = FindSendPropInfo("CTFPlayer", "m_flKartNextAvailableBoost") + 8;
 		CTFPlayer_m_eEurekaTeleportTarget = FindSendPropInfo("CTFPlayer", "m_flHandScale") + 16;
+		CTFMinigun_m_flStartedFiringAt = FindSendPropInfo("CTFMinigun", "m_bCritShot") + 8;
+		CTFMinigun_m_flStartedWindUpAt = FindSendPropInfo("CTFMinigun", "m_bCritShot") + 12;
 	}
 
 	// this is done this way so all failures are logged simultaneously rather than one by one
@@ -1125,8 +1119,6 @@ public void OnPluginStart() {
 
 	VALIDATE_HANDLE(sdkcall_JarExplode);
 	VALIDATE_HANDLE(sdkcall_GetMaxHealth);
-	VALIDATE_HANDLE(sdkcall_CTFWeaponBaseGun_GetProjectileDamage);
-	VALIDATE_HANDLE(sdkcall_CTFWeaponBaseGun_GetWeaponSpread);
 	VALIDATE_HANDLE(sdkcall_CTFSniperRifle_SniperRifleChargeRateMod);
 	VALIDATE_HANDLE(sdkcall_CTFWeaponBase_SecondaryAttack);
 
@@ -2200,8 +2192,8 @@ public void OnEntityCreated(int entity, const char[] class) {
 		dhook_CTFWeaponBaseMelee_GetMeleeDamage.HookEntity(Hook_Post, entity, DHookCallback_CTFWeaponBaseMelee_GetMeleeDamage_Post);
 	}
 	else if (StrEqual(class, "tf_weapon_minigun")) {
-		dhook_CTFMinigun_GetProjectileDamage.HookEntity(Hook_Pre, entity, DHookCallback_CTFMinigun_GetProjectileDamage_Pre);
-		dhook_CTFMinigun_GetWeaponSpread.HookEntity(Hook_Pre, entity, DHookCallback_CTFMinigun_GetWeaponSpread_Pre);
+		dhook_CTFMinigun_GetProjectileDamage.HookEntity(Hook_Post, entity, DHookCallback_CTFMinigun_GetProjectileDamage_Post);
+		dhook_CTFMinigun_GetWeaponSpread.HookEntity(Hook_Post, entity, DHookCallback_CTFMinigun_GetWeaponSpread_Post);
 	}
 	else if (StrEqual(class, "tf_weapon_lunchbox")) {
 		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Post, entity, DHookCallback_CTFWeaponBase_SecondaryAttack_Post);
@@ -5880,6 +5872,14 @@ bool CheckHonorbound(int client, int weapon = -1) {
 	);
 }
 
+float GetMinigunSpinTime(int entity) {
+	float m_flStartedFiringAt = GetEntDataFloat(entity, CTFMinigun_m_flStartedFiringAt);
+	float m_flStartedWindUpAt = GetEntDataFloat(entity, CTFMinigun_m_flStartedWindUpAt);
+	float firing_dur = (m_flStartedFiringAt >= 0.0) ? (GetGameTime() - m_flStartedFiringAt) : 0.0;
+	float windup_dur = (m_flStartedWindUpAt >= 0.0) ? (GetGameTime() - m_flStartedWindUpAt) : 0.0;
+	return floatMax(windup_dur - TF_MINIGUN_SPINUP_TIME, firing_dur);
+}
+
 // next frame events
 
 void SetMeleeCrit(int userid) {
@@ -6677,18 +6677,24 @@ MRESReturn DHookCallback_AI_CriteriaSet_AppendCriteria_Pre(Address pThis, DHookP
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFMinigun_GetProjectileDamage_Pre(int entity, DHookReturn returnValue) {
+MRESReturn DHookCallback_CTFMinigun_GetProjectileDamage_Post(int entity, DHookReturn returnValue) {
 	if (ItemIsEnabled(Feat_Minigun)) {
-		returnValue.Value = SDKCall(sdkcall_CTFWeaponBaseGun_GetProjectileDamage, entity);
-		return MRES_Supercede;
+		float spintime = GetMinigunSpinTime(entity);
+		if (spintime < TF_MINIGUN_PENALTY_PERIOD) {
+			returnValue.Value = view_as<float>(returnValue.Value) / ValveRemapVal(spintime, 0.2, TF_MINIGUN_PENALTY_PERIOD, 0.5, 1.0);
+			return MRES_Override;
+		}
 	}
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFMinigun_GetWeaponSpread_Pre(int entity, DHookReturn returnValue) {
+MRESReturn DHookCallback_CTFMinigun_GetWeaponSpread_Post(int entity, DHookReturn returnValue) {
 	if (ItemIsEnabled(Feat_Minigun)) {
-		returnValue.Value = SDKCall(sdkcall_CTFWeaponBaseGun_GetWeaponSpread, entity);
-		return MRES_Supercede;
+		float spintime = GetMinigunSpinTime(entity);
+		if (spintime < TF_MINIGUN_PENALTY_PERIOD) {
+			returnValue.Value = view_as<float>(returnValue.Value) / ValveRemapVal(spintime, 0.0, TF_MINIGUN_PENALTY_PERIOD, 1.5, 1.0);
+			return MRES_Override;
+		}
 	}
 	return MRES_Ignored;
 }
