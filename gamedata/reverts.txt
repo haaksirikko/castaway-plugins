@@ -195,11 +195,6 @@
 				"windows"	"244"
 				"linux"		"245"
 			}
-			"CTFPowerup::MyTouch"
-			{
-				"windows"	"229"
-				"linux"		"230"
-			}
 			"CBaseObject::OnWrenchHit"
 			{
 				"windows"	"365"
@@ -373,20 +368,6 @@
 				"hooktype"	"entity"
 				"this"		"entity"
 				"return" 	"float"
-			}
-			"CTFPowerup::MyTouch"
-			{
-				"offset"	"CTFPowerup::MyTouch"
-				"hooktype"	"entity"
-				"this"		"entity"
-				"return"	"bool"
-				"arguments"
-				{
-					"pPlayer"
-					{
-						"type"	"cbaseentity"
-					}
-				}
 			}
 			"CObjectDispenser::DispenseAmmo"
 			{

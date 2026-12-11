@@ -276,7 +276,7 @@ enum struct Player {
 	float rage_meter;
 	int mmmph_use_frame;
 	float weapon_switch_time;
-	bool deny_metal_collection;
+	int deny_metal_gain_frame;
 	int bazaar_shot;
 	bool using_vaccinator_uber;
 	float vaccinator_charge;
@@ -345,7 +345,6 @@ DynamicHook dhook_CTFWeaponBase_PrimaryAttack;
 DynamicHook dhook_CTFWeaponBase_SecondaryAttack;
 DynamicHook dhook_CTFWeaponBase_CanAttack;
 DynamicHook dhook_CTFBaseRocket_GetRadius;
-DynamicHook dhook_CTFPowerup_MyTouch;
 DynamicHook dhook_CBaseObject_OnWrenchHit;
 DynamicHook dhook_CTFSniperRifle_SniperRifleChargeRateMod;
 DynamicHook dhook_CBaseObject_StartBuilding;
@@ -430,7 +429,6 @@ int CBaseObject_m_flHealth;
 int CObjectSentrygun_m_flShieldFadeTime;
 int CWeaponMedigun_m_bReloadDown;
 int CTFPlayerShared_m_flFeignDeathEnd;
-int CTFLunchBox_m_hThrownPowerUp;
 int CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge;
 int CTFPlayerShared_m_fEnergyDrinkConsumeRate;
 int CTFStunBall_m_flCreationTime;
@@ -961,7 +959,6 @@ public void OnPluginStart() {
 		dhook_CTFWeaponBase_PrimaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::PrimaryAttack");
 		dhook_CTFWeaponBase_SecondaryAttack = DynamicHook.FromConf(conf, "CTFWeaponBase::SecondaryAttack");
 		dhook_CTFBaseRocket_GetRadius = DynamicHook.FromConf(conf, "CTFBaseRocket::GetRadius");
-		dhook_CTFPowerup_MyTouch = DynamicHook.FromConf(conf, "CTFPowerup::MyTouch");
 		dhook_CBaseObject_OnWrenchHit = DynamicHook.FromConf(conf, "CBaseObject::OnWrenchHit");
 		dhook_CTFSniperRifle_SniperRifleChargeRateMod = DynamicHook.FromConf(conf, "CTFSniperRifle::SniperRifleChargeRateMod");
 		dhook_CBaseObject_StartBuilding = DynamicHook.FromConf(conf, "CBaseObject::StartBuilding");
@@ -1100,7 +1097,6 @@ public void OnPluginStart() {
 		CObjectSentrygun_m_flShieldFadeTime = FindSendPropInfo("CObjectSentrygun", "m_nShieldLevel") + 4;
 		CWeaponMedigun_m_bReloadDown = FindSendPropInfo("CWeaponMedigun", "m_nChargeResistType") + 11;
 		CTFPlayerShared_m_flFeignDeathEnd = FindSendPropInfo("CTFPlayer", "m_bFeignDeathReady") - 4;
-		CTFLunchBox_m_hThrownPowerUp = FindSendPropInfo("CTFLunchBox", "m_bBroken") - 4;
 		CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge = FindSendPropInfo("CTFWeaponBase", "m_flReloadPriorNextFire") + 12;
 		CTFPlayerShared_m_fEnergyDrinkConsumeRate = FindSendPropInfo("CTFPlayer", "m_flInvisChangeCompleteTime") + 24;
 		CTFStunBall_m_flCreationTime = FindSendPropInfo("CTFStunBall", "m_iType") + 4;
@@ -1123,7 +1119,6 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_PrimaryAttack);
 	VALIDATE_HANDLE(dhook_CTFWeaponBase_SecondaryAttack);
 	VALIDATE_HANDLE(dhook_CTFBaseRocket_GetRadius);
-	VALIDATE_HANDLE(dhook_CTFPowerup_MyTouch);
 	VALIDATE_HANDLE(dhook_CBaseObject_OnWrenchHit);
 	VALIDATE_HANDLE(dhook_CTFSniperRifle_SniperRifleChargeRateMod);
 	VALIDATE_HANDLE(dhook_CBaseObject_StartBuilding);
@@ -2040,7 +2035,6 @@ public void OnGameFrame() {
 				players[idx].scout_airdash_count = 0;
 				players[idx].is_under_hype = false;
 				players[idx].holding_jump = false;
-				players[idx].deny_metal_collection = false;
 				players[idx].using_vaccinator_uber = false;
 				players[idx].vaccinator_charge = 0.0;
 				players[idx].vaccinator_charge_end = 0.0;
@@ -2192,9 +2186,6 @@ public void OnEntityCreated(int entity, const char[] class) {
 		dhook_CTFMinigun_GetProjectileDamage.HookEntity(Hook_Post, entity, DHookCallback_CTFMinigun_GetProjectileDamage_Post);
 		dhook_CTFMinigun_GetWeaponSpread.HookEntity(Hook_Post, entity, DHookCallback_CTFMinigun_GetWeaponSpread_Post);
 	}
-	else if (StrEqual(class, "tf_weapon_lunchbox")) {
-		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Post, entity, DHookCallback_CTFWeaponBase_SecondaryAttack_Post);
-	}
 	else if (StrEqual(class, "tf_weapon_mechanical_arm")) {
 		dhook_CTFWeaponBase_PrimaryAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFWeaponBase_PrimaryAttack_Pre);
 		dhook_CTFWeaponBase_SecondaryAttack.HookEntity(Hook_Pre, entity, DHookCallback_CTFWeaponBase_SecondaryAttack_Pre);
@@ -2216,8 +2207,14 @@ public void OnEntityCreated(int entity, const char[] class) {
 	else if (StrEqual(class, "tf_weapon_revolver")) {
 		dhook_CTFRevolver_CanFireCriticalShot.HookEntity(Hook_Pre, entity, DHookCallback_CTFRevolver_CanFireCriticalShot_Pre);
 	}
+	else if (
+		StrStartsWith(class, "item_healthkit") ||
+		StrEqual(class, "item_healthammokit")
+	) {
+		SDKHook(entity, SDKHook_Touch, SDKHookCB_HealthKitTouch);
+	}
 	else if (StrStartsWith(class, "item_ammopack")) {
-		dhook_CTFPowerup_MyTouch.HookEntity(Hook_Pre, entity, DHookCallback_CAmmoPack_MyTouch_Pre);
+		SDKHook(entity, SDKHook_Touch, SDKHookCB_AmmoPackTouch);
 	}
 }
 
@@ -4062,9 +4059,43 @@ Action SDKHookCB_ProjectileTouch(int entity, int other) {
 					);
 				}
 			}
-		} 
+		}
 	}
 
+	return Plugin_Continue;
+}
+
+Action SDKHookCB_HealthKitTouch(int entity, int other) {
+	if (other >= 1 && other <= MaxClients) {
+		int owner = GetEntityOwner(entity);
+		if (
+			owner == other &&
+			TF2_GetPlayerClass(owner) == TFClass_Heavy &&
+			(
+				ItemIsEnabled(Feat_Lunchbox) && player_weapons[owner][Feat_Lunchbox] ||
+				ItemIsEnabled(Wep_Sandvich) && player_weapons[owner][Wep_Sandvich] ||
+				GetItemVariant(Wep_BuffaloSteak) >= 1 && player_weapons[owner][Wep_BuffaloSteak]
+			)
+		) {
+			if (GetClientHealth(owner) < SDKCall(sdkcall_GetMaxHealth, owner)) {
+				// Set owner to world so the Heavy gets health instead of being resupplied
+				SetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity", 0);
+			}
+		}
+	}
+	return Plugin_Continue;
+}
+
+Action SDKHookCB_AmmoPackTouch(int entity, int other) {
+	if (other >= 1 && other <= MaxClients) {
+		if (
+			GetItemVariant(Wep_Persian) == 1 &&
+			TF2_GetPlayerClass(other) == TFClass_DemoMan &&
+			TF2Attrib_HookValueInt(0, "ammo_becomes_health", other) == 1
+		) {
+			players[other].deny_metal_gain_frame = GetGameTickCount();
+		}
+	}
 	return Plugin_Continue;
 }
 
@@ -6093,31 +6124,6 @@ MRESReturn DHookCallback_CTFWeaponBase_SecondaryAttack_Pre(int entity) {
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFWeaponBase_SecondaryAttack_Post(int entity) {
-	int owner;
-	char class[64];
-
-	GetEntityClassname(entity, class, sizeof(class));
-	owner = GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity");
-	if (
-		owner > 0 &&
-		StrEqual(class, "tf_weapon_lunchbox")
-	) {
-		int lunchbox = GetEntDataEnt2(entity, CTFLunchBox_m_hThrownPowerUp);
-		if (
-			lunchbox > 0 &&
-			(
-				ItemIsEnabled(Feat_Lunchbox) && player_weapons[owner][Feat_Lunchbox] ||
-				ItemIsEnabled(Wep_Sandvich) && player_weapons[owner][Wep_Sandvich] ||
-				GetItemVariant(Wep_BuffaloSteak) >= 1 && player_weapons[owner][Wep_BuffaloSteak]
-			)
-		) {
-			dhook_CTFPowerup_MyTouch.HookEntity(Hook_Pre, lunchbox, DHookCallback_CHealthKit_MyTouch_Pre);
-		}
-	}
-	return MRES_Ignored;
-}
-
 MRESReturn DHookCallback_CTFLunchBox_DrainAmmo_Pre(int entity) {
 	int owner = GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity");
 
@@ -6250,28 +6256,6 @@ MRESReturn DHookCallback_CTFPlayer_CanDisguise_Pre(int client, DHookReturn retur
 			TF2Attrib_AddCustomPlayerAttribute(client, "cannot disguise", -1.0, 0.001);
 		}
 	}
-	return MRES_Ignored;
-}
-
-MRESReturn DHookCallback_CAmmoPack_MyTouch_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	int client = parameters.Get(1);
-	if (
-		client > 0 &&
-		client <= MaxClients
-	) {
-		switch (TF2_GetPlayerClass(client)) {
-			case TFClass_DemoMan:
-			{
-				if (
-					GetItemVariant(Wep_Persian) == 1 &&
-					TF2Attrib_HookValueInt(0, "ammo_becomes_health", client) == 1
-				) {
-					players[client].deny_metal_collection = true;
-				}
-			}
-		}
-	}
-
 	return MRES_Ignored;
 }
 
@@ -6592,14 +6576,14 @@ MRESReturn DHookCallback_CTFPlayer_GiveAmmo_Pre(int client, DHookReturn returnVa
 			ItemIsEnabled(Wep_Persian) &&
 			TF2Attrib_HookValueInt(0, "ammo_becomes_health", client) == 1
 		) {
-			if (ammo_idx == TF_AMMO_METAL) {
-				if (
+			if (
+				ammo_idx == TF_AMMO_METAL &&
+				(
 					GetItemVariant(Wep_Persian) == 0 ||
-					players[client].deny_metal_collection
-				) {
-					players[client].deny_metal_collection = false;
-					return MRES_Ignored;
-				}
+					players[client].deny_metal_gain_frame == GetGameTickCount()
+				)
+			) {
+				return MRES_Ignored;
 			}
 
 			// Ammo from ground pickups is converted to health.
@@ -6635,28 +6619,6 @@ MRESReturn DHookCallback_CTFPlayer_GiveAmmo_Pre(int client, DHookReturn returnVa
 				returnValue.Value = 0;
 				return MRES_Supercede;
 			}
-		}
-	}
-
-	return MRES_Ignored;
-}
-
-MRESReturn DHookCallback_CHealthKit_MyTouch_Pre(int entity, DHookReturn returnValue, DHookParam parameters) {
-	int client = parameters.Get(1);
-	if (
-		client >= 1 && client <= MaxClients &&
-		TF2_GetPlayerClass(client) == TFClass_Heavy
-	) {
-		if (GetClientHealth(client) >= SDKCall(sdkcall_GetMaxHealth, client)) {
-			// If currenthealth above or at max health, do not allow the sandvich to recharge by denying pickup.
-			// Heavy can stand over his sandvich all day long and nothing will happen. Blyat.
-			returnValue.Value = false;
-			return MRES_Supercede;
-		} else if (client == GetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity")) {
-			// Change the owner of the healthkit sandvich to be 0 aka the world in Prehook.
-			// This prevents the Sandvich from recharging the heavy's meter but still makes him get health from it.
-			// Sometimes the simplest of solutions are not so obvious when tunnel vision is involved. :)
-			SetEntPropEnt(entity, Prop_Send, "m_hOwnerEntity", 0);
 		}
 	}
 
