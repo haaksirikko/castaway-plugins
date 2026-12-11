@@ -240,11 +240,6 @@
 				"windows"	"273"
 				"linux"		"279"
 			}
-			"CTFStunBall::ApplyBallImpactEffectOnVictim"
-			{
-				"windows"	"267"
-				"linux"		"268"
-			}
 			"CTFWeaponBaseGrenadeProj::GetEnemy"
 			{
 				"windows"	"102"
@@ -503,20 +498,6 @@
 				"hooktype"	"entity"
 				"this"		"entity"
 				"return"	"float"
-			}
-			"CTFStunBall::ApplyBallImpactEffectOnVictim"
-			{
-				"offset"	"CTFStunBall::ApplyBallImpactEffectOnVictim"
-				"hooktype"	"entity"
-				"this"		"entity"
-				"return"	"void"
-				"arguments"
-				{
-					"pOther"
-					{
-						"type"	"cbaseentity"
-					}
-				}
 			}
 			"CTFWeaponBaseGrenadeProj::GetEnemy"
 			{
