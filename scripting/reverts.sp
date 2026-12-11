@@ -354,7 +354,6 @@ DynamicHook dhook_CTFMinigun_GetProjectileDamage;
 DynamicHook dhook_CTFMinigun_GetWeaponSpread;
 DynamicHook dhook_CBaseCombatWeapon_ItemPostFrame;
 DynamicHook dhook_CTFRevolver_CanFireCriticalShot;
-DynamicHook dhook_CTFStunBall_ApplyBallImpactEffectOnVictim;
 DynamicHook dhook_CTFWeaponBaseGrenadeProj_GetEnemy;
 DynamicHook dhook_CTFWeaponBaseMelee_GetMeleeDamage;
 DynamicHook dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer;
@@ -986,7 +985,6 @@ public void OnPluginStart() {
 		dhook_CTFMinigun_GetWeaponSpread = DynamicHook.FromConf(conf, "CTFMinigun::GetWeaponSpread");
 		dhook_CBaseCombatWeapon_ItemPostFrame = DynamicHook.FromConf(conf, "CBaseCombatWeapon::ItemPostFrame");
 		dhook_CTFRevolver_CanFireCriticalShot = DynamicHook.FromConf(conf, "CTFRevolver::CanFireCriticalShot");
-		dhook_CTFStunBall_ApplyBallImpactEffectOnVictim = DynamicHook.FromConf(conf, "CTFStunBall::ApplyBallImpactEffectOnVictim");
 		dhook_CTFWeaponBaseGrenadeProj_GetEnemy = DynamicHook.FromConf(conf, "CTFWeaponBaseGrenadeProj::GetEnemy");
 		dhook_CTFWeaponBaseMelee_GetMeleeDamage = DynamicHook.FromConf(conf, "CTFWeaponBaseMelee::GetMeleeDamage");
 		dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer = DynamicHook.FromConf(conf, "CTFProjectile_HealingBolt::ImpactTeamPlayer");
@@ -1151,7 +1149,6 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFMinigun_GetWeaponSpread);
 	VALIDATE_HANDLE(dhook_CBaseCombatWeapon_ItemPostFrame);
 	VALIDATE_HANDLE(dhook_CTFRevolver_CanFireCriticalShot);
-	VALIDATE_HANDLE(dhook_CTFStunBall_ApplyBallImpactEffectOnVictim);
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseGrenadeProj_GetEnemy);
 	VALIDATE_HANDLE(dhook_CTFWeaponBaseMelee_GetMeleeDamage);
 	VALIDATE_HANDLE(dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer);
@@ -2208,17 +2205,17 @@ public void OnEntityCreated(int entity, const char[] class) {
 		dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer.HookEntity(Hook_Pre, entity, DHookCallback_CTFProjectile_HealingBolt_ImpactTeamPlayer_Pre);
 		dhook_CTFProjectile_HealingBolt_ImpactTeamPlayer.HookEntity(Hook_Post, entity, DHookCallback_CTFProjectile_HealingBolt_ImpactTeamPlayer_Post);
 	}
-	else if (
-		StrEqual(class, "tf_projectile_energy_ring") ||
-		StrEqual(class, "tf_projectile_cleaver")
-	) {
+	else if (StrEqual(class, "tf_projectile_energy_ring")) {
 		SDKHook(entity, SDKHook_Spawn, SDKHookCB_Spawn);
 		SDKHook(entity, SDKHook_SpawnPost, SDKHookCB_SpawnPost);
 		SDKHook(entity, SDKHook_Touch, SDKHookCB_ProjectileTouch);
 	}
-	else if (StrEqual(class, "tf_projectile_stun_ball")) {
+	else if (
+		StrEqual(class, "tf_projectile_cleaver") ||
+		StrEqual(class, "tf_projectile_stun_ball")
+	) {
 		SDKHook(entity, SDKHook_Spawn, SDKHookCB_Spawn);
-		dhook_CTFStunBall_ApplyBallImpactEffectOnVictim.HookEntity(Hook_Pre, entity, DHookCallback_CTFStunBall_ApplyBallImpactEffectOnVictim_Pre);
+		SDKHook(entity, SDKHook_Touch, SDKHookCB_ProjectileTouch);
 	}
 	else if (StrStartsWith(class, "obj_")) {
 		SDKHook(entity, SDKHook_OnTakeDamage, SDKHookCB_OnTakeDamage_Building);
@@ -4095,6 +4092,40 @@ Action SDKHookCB_ProjectileTouch(int entity, int other) {
 						return Plugin_Handled;
 					}
 				}
+			}
+		}
+	}
+	else if (
+		ItemIsEnabled(Wep_Sandman) &&
+		StrEqual(class, "tf_projectile_stun_ball") &&
+		!GetEntProp(entity, Prop_Send, "m_bTouched") &&
+		other >= 1 && other <= MaxClients &&
+		other != GetEntPropEnt(entity, Prop_Send, "m_hThrower") &&
+		!AreEntitiesOnSameTeam(entity, other)
+	) {
+		// Move m_flCreationTime forward such that the new calculation produces the old lifetime ratio.
+		// This fixes vanilla "moonshots" giving 2 bonus points
+		float m_flCreationTime = GetEntDataFloat(entity, CTFStunBall_m_flCreationTime);
+		m_flCreationTime += (GetGameTime() - m_flCreationTime) * (1.0 - FLIGHT_TIME_TO_MAX_STUN_NEW / FLIGHT_TIME_TO_MAX_STUN_OLD);
+		SetEntDataFloat(entity, CTFStunBall_m_flCreationTime, m_flCreationTime);
+
+		if (GetEntProp(other, Prop_Data, "m_nWaterLevel") != 3) {
+			if (
+				!PlayerIsUbered(other) &&
+				!TF2_IsPlayerInCondition(other, TFCond_UberchargeFading)
+			) {
+				players[other].stun_frame = GetGameTickCount();
+				players[other].stun_inflictor = entity;
+			}
+			else if (
+				GetItemVariant(Wep_Sandman) >= 3 &&
+				(owner = GetEntityOwner(entity)) > 0
+			) {
+				// stun ubers, manually apply a stun which the hook will override
+				players[other].stun_frame = GetGameTickCount();
+				players[other].stun_inflictor = entity;
+				TF2_StunPlayer(other, 1.0, 1.0, TF_STUNFLAGS_NORMALBONK, owner);
+				SetEntProp(entity, Prop_Send, "m_bTouched", 1);
 			}
 		}
 	}
@@ -6964,42 +6995,6 @@ MRESReturn DHookCallback_CTFDroppedWeapon_ChargeLevelDegradeThink_Pre(int entity
 	return MRES_Ignored;
 }
 
-MRESReturn DHookCallback_CTFStunBall_ApplyBallImpactEffectOnVictim_Pre(int entity, DHookParam parameters) {
-	int attacker = GetEntityOwner(entity);
-	int victim = parameters.Get(1);
-	float m_flCreationTime;
-	if (
-		ItemIsEnabled(Wep_Sandman) &&
-		!GetEntProp(entity, Prop_Send, "m_bTouched") &&
-		attacker >= 1 && attacker <= MaxClients &&
-		victim >= 1 && victim <= MaxClients
-	) {
-		// Move m_flCreationTime forward such that the new calculation produces the old lifetime ratio.
-		// This fixes vanilla "moonshots" giving 2 bonus points
-		m_flCreationTime = GetEntDataFloat(entity, CTFStunBall_m_flCreationTime);
-		m_flCreationTime += (GetGameTime() - m_flCreationTime) * (1.0 - FLIGHT_TIME_TO_MAX_STUN_NEW / FLIGHT_TIME_TO_MAX_STUN_OLD);
-		SetEntDataFloat(entity, CTFStunBall_m_flCreationTime, m_flCreationTime);
-
-		if (GetEntProp(victim, Prop_Data, "m_nWaterLevel") != 3) {
-			if (
-				!PlayerIsUbered(victim) &&
-				!TF2_IsPlayerInCondition(victim, TFCond_UberchargeFading)
-			) {
-				players[victim].stun_frame = GetGameTickCount();
-				players[victim].stun_inflictor = entity;
-			}
-			else if (GetItemVariant(Wep_Sandman) >= 3) {
-				// stun ubers, manually apply a stun which the hook will override
-				players[victim].stun_frame = GetGameTickCount();
-				players[victim].stun_inflictor = entity;
-				TF2_StunPlayer(victim, 1.0, 1.0, TF_STUNFLAGS_NORMALBONK, attacker);
-				SetEntProp(entity, Prop_Send, "m_bTouched", 1);
-			}
-		}
-	}
-	return MRES_Ignored;
-}
-
 MRESReturn DHookCallback_CTFPlayerShared_StunPlayer_Pre(Address pThis, DHookParam parameters) {
 	int victim = TF2Util_GetPlayerFromSharedAddress(pThis);
 	float stun_dur = parameters.Get(1);
@@ -8048,7 +8043,7 @@ stock void WorldAlignSize(const int entity, float size[3]) {
 	SubtractVectors(maxs, mins, size);
 }
 
-stock float DamageForce(const float size[3], float damage, float scale) { 
+stock float DamageForce(const float size[3], float damage, float scale) {
 	float force = damage * ((48.0 * 48.0 * 82.0) / (size[0] * size[1] * size[2])) * scale;
 	if (force > 1000.0) {
 		force = 1000.0;
@@ -8061,7 +8056,7 @@ stock float DamageForce(const float size[3], float damage, float scale) {
 stock void ApplyGenericPushbackImpulse(int client, const float impulse[3], int attacker) {
 	if (!IsClientInGame(client) || PlayerIsImmuneToPushback(client))
 		return;
-	
+
 	if (
 		attacker >= 1 && attacker <= MaxClients &&
 		GameRules_GetProp("m_bTruceActive", 1)
