@@ -431,11 +431,11 @@ int CWeaponMedigun_m_bReloadDown;
 int CTFPlayerShared_m_flFeignDeathEnd;
 int CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge;
 int CTFPlayerShared_m_fEnergyDrinkConsumeRate;
-int CTFStunBall_m_flCreationTime;
 int CTFPlayer_m_bIsTeleportingUsingEurekaEffect;
 int CTFPlayer_m_eEurekaTeleportTarget;
 int CTFMinigun_m_flStartedFiringAt;
 int CTFMinigun_m_flStartedWindUpAt;
+int CTFGrenadePipebombProjectile_m_flCreationTime;
 
 // Offsets loaded from gamedata
 int CTFPlayer_m_flTauntNextStartTime;
@@ -1093,17 +1093,65 @@ public void OnPluginStart() {
 
 	{
 		// EntData offsets
-		CBaseObject_m_flHealth = FindSendPropInfo("CBaseObject", "m_bHasSapper") - 4;
-		CObjectSentrygun_m_flShieldFadeTime = FindSendPropInfo("CObjectSentrygun", "m_nShieldLevel") + 4;
-		CWeaponMedigun_m_bReloadDown = FindSendPropInfo("CWeaponMedigun", "m_nChargeResistType") + 11;
-		CTFPlayerShared_m_flFeignDeathEnd = FindSendPropInfo("CTFPlayer", "m_bFeignDeathReady") - 4;
-		CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge = FindSendPropInfo("CTFWeaponBase", "m_flReloadPriorNextFire") + 12;
-		CTFPlayerShared_m_fEnergyDrinkConsumeRate = FindSendPropInfo("CTFPlayer", "m_flInvisChangeCompleteTime") + 24;
-		CTFStunBall_m_flCreationTime = FindSendPropInfo("CTFStunBall", "m_iType") + 4;
-		CTFPlayer_m_bIsTeleportingUsingEurekaEffect = FindSendPropInfo("CTFPlayer", "m_flKartNextAvailableBoost") + 8;
-		CTFPlayer_m_eEurekaTeleportTarget = FindSendPropInfo("CTFPlayer", "m_flHandScale") + 16;
-		CTFMinigun_m_flStartedFiringAt = FindSendPropInfo("CTFMinigun", "m_bCritShot") + 8;
-		CTFMinigun_m_flStartedWindUpAt = FindSendPropInfo("CTFMinigun", "m_bCritShot") + 12;
+		// Every member below is non-networked, so it can only be reached by a fixed
+		// distance from a networked prop. Look each prop up once, then assert the
+		// distance to a second prop on the far side of the member: a struct change
+		// then logs instead of silently reading (and sometimes writing) the
+		// neighbouring member.
+		int offs_sapper = FindSendPropInfoChecked("CBaseObject", "m_bHasSapper", hook_fail);
+		int offs_pct_constructed = FindSendPropInfoChecked("CBaseObject", "m_flPercentageConstructed", hook_fail);
+		int offs_controlled = FindSendPropInfoChecked("CObjectSentrygun", "m_bPlayerControlled", hook_fail);
+		int offs_shield_level = FindSendPropInfoChecked("CObjectSentrygun", "m_nShieldLevel", hook_fail);
+		int offs_autoaim = FindSendPropInfoChecked("CObjectSentrygun", "m_hAutoAimTarget", hook_fail);
+		int offs_charge_level = FindSendPropInfoChecked("CWeaponMedigun", "m_flChargeLevel", hook_fail);
+		int offs_resist_type = FindSendPropInfoChecked("CWeaponMedigun", "m_nChargeResistType", hook_fail);
+		int offs_taunt_item = FindSendPropInfoChecked("CTFPlayer", "m_unTauntSourceItemID_High", hook_fail);
+		int offs_feign_ready = FindSendPropInfoChecked("CTFPlayer", "m_bFeignDeathReady", hook_fail);
+		int offs_cloak_complete = FindSendPropInfoChecked("CTFPlayer", "m_flInvisChangeCompleteTime", hook_fail);
+		int offs_num_healers = FindSendPropInfoChecked("CTFPlayer", "m_nNumHealers", hook_fail);
+		int offs_kart_boost = FindSendPropInfoChecked("CTFPlayer", "m_flKartNextAvailableBoost", hook_fail);
+		int offs_kart_health = FindSendPropInfoChecked("CTFPlayer", "m_iKartHealth", hook_fail);
+		int offs_hand_scale = FindSendPropInfoChecked("CTFPlayer", "m_flHandScale", hook_fail);
+		int offs_active_clip = FindSendPropInfoChecked("CTFPlayer", "m_nActiveWpnClip", hook_fail);
+		int offs_reload_prior = FindSendPropInfoChecked("CTFWeaponBase", "m_flReloadPriorNextFire", hook_fail);
+		int offs_lowered = FindSendPropInfoChecked("CTFWeaponBase", "m_bLowered", hook_fail);
+		int offs_weapon_state = FindSendPropInfoChecked("CTFMinigun", "m_iWeaponState", hook_fail);
+		int offs_crit_shot = FindSendPropInfoChecked("CTFMinigun", "m_bCritShot", hook_fail);
+		int offs_type = FindSendPropInfoChecked("CTFGrenadePipebombProjectile", "m_iType", hook_fail);
+		int offs_defensive_bomb = FindSendPropInfoChecked("CTFGrenadePipebombProjectile", "m_bDefensiveBomb", hook_fail);
+
+		// m_pWeaponInfo is the only pointer in this span, so its width doubles as the
+		// pointer size probe for the offsets below that sit next to a vtable/pointer.
+		int weaponbase_span = offs_lowered - offs_reload_prior;
+		bool ptrs_8 = weaponbase_span == 28;
+		if (offs_lowered != -1 && offs_reload_prior != -1 && weaponbase_span != 24 && weaponbase_span != 28) {
+			LogError("CTFWeaponBase::m_flReloadPriorNextFire..m_bLowered: expected a 24 or 28 byte gap, found %i", weaponbase_span);
+			hook_fail = true;
+		}
+
+		hook_fail |= ValidateEntDataGap("CBaseObject::m_flHealth", offs_pct_constructed, offs_sapper, 8);
+		hook_fail |= ValidateEntDataGap("CObjectSentrygun::m_flShieldFadeTime", offs_controlled, offs_autoaim, 48);
+		// no prop after the bool run, so only the anchor adjacency is checkable
+		hook_fail |= ValidateEntDataGap("CWeaponMedigun::m_bReloadDown", offs_charge_level, offs_resist_type, 4);
+		hook_fail |= ValidateEntDataGap("CTFPlayer::m_flFeignDeathEnd", offs_taunt_item, offs_feign_ready, 64);
+		hook_fail |= ValidateEntDataGap("CTFPlayerShared::m_fEnergyDrinkConsumeRate", offs_cloak_complete, offs_num_healers, 60);
+		hook_fail |= ValidateEntDataGap("CTFPlayer::m_bIsTeleportingUsingEurekaEffect", offs_kart_boost, offs_kart_health, 40);
+		hook_fail |= ValidateEntDataGap("CTFPlayer::m_eEurekaTeleportTarget", offs_hand_scale, offs_active_clip, ptrs_8 ? 52 : 40);
+		// m_flNextFiringSpeech has no prop after it, so +8 past m_bCritShot isn't covered
+		hook_fail |= ValidateEntDataGap("CTFMinigun::m_flStartedFiringAt", offs_weapon_state, offs_crit_shot, 4);
+		hook_fail |= ValidateEntDataGap("CTFGrenadePipebombProjectile::m_flCreationTime", offs_type, offs_defensive_bomb, 20);
+
+		CBaseObject_m_flHealth = offs_sapper - 4;
+		CObjectSentrygun_m_flShieldFadeTime = offs_shield_level + 4;
+		CWeaponMedigun_m_bReloadDown = offs_resist_type + 11;
+		CTFPlayerShared_m_flFeignDeathEnd = offs_feign_ready - 4;
+		CTFWeaponBase_m_bCurrentAttackIsDuringDemoCharge = offs_lowered - 12;
+		CTFPlayerShared_m_fEnergyDrinkConsumeRate = offs_cloak_complete + 24;
+		CTFPlayer_m_bIsTeleportingUsingEurekaEffect = offs_kart_boost + 8;
+		CTFPlayer_m_eEurekaTeleportTarget = offs_hand_scale + (ptrs_8 ? 20 : 16);
+		CTFMinigun_m_flStartedFiringAt = offs_crit_shot + 8;
+		CTFMinigun_m_flStartedWindUpAt = CTFMinigun_m_flStartedFiringAt + 4;
+		CTFGrenadePipebombProjectile_m_flCreationTime = offs_type + 4;
 	}
 
 	// this is done this way so all failures are logged simultaneously rather than one by one
@@ -1311,6 +1359,33 @@ public void OnConfigsExecuted() {
 bool ValidateOffset(const char[] name, any offset) {
 	if (offset == -1) {
 		LogError("Failed to load %s offset", name);
+		return true;
+	}
+	return false;
+}
+
+// A sendprop that isn't found comes back as -1, which would turn every offset
+// derived from it into an address near the start of the entity instead of
+// failing visibly.
+int FindSendPropInfoChecked(const char[] classname, const char[] prop, bool &fail) {
+	int offset = FindSendPropInfo(classname, prop);
+	if (offset == -1) {
+		LogError("Failed to find sendprop %s::%s", classname, prop);
+		fail = true;
+	}
+	return offset;
+}
+
+// The entdata offsets below address members that aren't networked, so the only
+// handle on them is a fixed distance from a neighbouring prop. Checking the span
+// against a second prop on the far side catches an inserted or reordered member,
+// which would otherwise make the revert read (or write) the adjacent member.
+bool ValidateEntDataGap(const char[] name, int from, int to, int expected) {
+	if (from == -1 || to == -1)
+		return true; // already logged by FindSendPropInfoChecked
+
+	if (to - from != expected) {
+		LogError("%s: expected a %i byte gap, found %i", name, expected, to - from);
 		return true;
 	}
 	return false;
@@ -4029,9 +4104,9 @@ Action SDKHookCB_ProjectileTouch(int entity, int other) {
 
 			// Move m_flCreationTime forward such that the new calculation produces the old lifetime ratio.
 			// This fixes vanilla "moonshots" giving 2 bonus points
-			float m_flCreationTime = GetEntDataFloat(entity, CTFStunBall_m_flCreationTime);
+			float m_flCreationTime = GetEntDataFloat(entity, CTFGrenadePipebombProjectile_m_flCreationTime);
 			m_flCreationTime += (GetGameTime() - m_flCreationTime) * (1.0 - FLIGHT_TIME_TO_MAX_STUN_NEW / FLIGHT_TIME_TO_MAX_STUN_OLD);
-			SetEntDataFloat(entity, CTFStunBall_m_flCreationTime, m_flCreationTime);
+			SetEntDataFloat(entity, CTFGrenadePipebombProjectile_m_flCreationTime, m_flCreationTime);
 
 			if (GetEntProp(other, Prop_Data, "m_nWaterLevel") != 3) {
 				if (
@@ -4586,7 +4661,7 @@ Action SDKHookCB_OnTakeDamage(
 							) ? 0.60 : 0.70;
 
 							damage_type &= ~(DMG_NOCLOSEDISTANCEMOD | DMG_USEDISTANCEMOD);
-							damage *= ValveRemapVal(GetGameTime() - entities[players[victim].projectile_touch_entity].spawn_time, 0.35 / 2, 0.35, 1.0, falloff);
+							damage *= ValveRemapVal(GetGameTime() - entities[inflictor].spawn_time, 0.35 / 2, 0.35, 1.0, falloff);
 						}
 
 						// Remove bullet damage type (untyped damage) and restore knockback
