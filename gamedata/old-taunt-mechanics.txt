@@ -17,6 +17,21 @@
 				"linux"		"@_ZN9CTFPlayer18CanMoveDuringTauntEv"
 				"windows"	"\x55\x8B\xEC\x83\xEC\x08\x56\x8B\xF1\x8B\x0D\x2A\x2A\x2A\x2A\x57"
 			}
+			"CTFPlayer::TFPlayerThink"
+			{
+				"library"	"server"
+				"linux"		"@_ZN9CTFPlayer13TFPlayerThinkEv"
+			}
+			"CTFPlayer::StopTaunt"
+			{
+				"library"	"server"
+				"linux"		"@_ZN9CTFPlayer9StopTauntEb"
+			}
+			"CTFGameMovement::TauntMove"
+			{
+				"library"	"server"
+				"linux"		"@_ZN15CTFGameMovement9TauntMoveEv"
+			}
 		}
 
 		"Offsets"
@@ -36,6 +51,52 @@
 				"callconv"	"thiscall"
 				"this"		"entity"
 				"return"	"bool"
+			}
+			"CTFPlayer::TFPlayerThink"
+			{
+				"signature"	"CTFPlayer::TFPlayerThink"
+				"callconv"	"thiscall"
+				"this"		"entity"
+				"return"	"void"
+			}
+			"CTFPlayer::StopTaunt"
+			{
+				"signature"	"CTFPlayer::StopTaunt"
+				"callconv"	"thiscall"
+				"this"		"entity"
+				"return"	"void"
+				"arguments"
+				{
+					"bForceRemoveProp"
+					{
+						"type"	"bool"
+					}
+				}
+			}
+			"CTFGameMovement::TauntMove"
+			{
+				"signature"	"CTFGameMovement::TauntMove"
+				"callconv"	"thiscall"
+				"this"		"address"
+				"return"	"bool"
+			}
+			"CTFPlayerShared::RemoveCond"
+			{
+				"signature"	"RemoveCondition"
+				"callconv"	"thiscall"
+				"this"		"address"
+				"return"	"void"
+				"arguments"
+				{
+					"eCond"
+					{
+						"type"	"int"
+					}
+					"ignore_duration"
+					{
+						"type"	"bool"
+					}
+				}
 			}
 		}
 	}
