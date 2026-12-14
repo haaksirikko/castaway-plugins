@@ -23,20 +23,61 @@
 				"linux"		"@_ZN9CTFPlayer13TFPlayerThinkEv"
 				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x81\xEC\x68\x02\x00\x00\x56\x57\x8B\xF9\x8B\x8F\x2A\x2A\x2A\x2A\x85\xC9\x74\x2A\x8B\x41"
 			}
-			"CTFGameMovement::TauntMove"
+			// Verified with Ghidra against server-2026-12-14.dll: 0x105118B0, code xrefs the
+			// scene handle at CTFPlayer+0x2084, zeroes m_flTauntRemoveTime (+0x2148) and sets
+			// m_bAllowedToRemoveTaunt (+0x213C) before stopping the prop and sound loop.
+			// The wildcard covers the version-dependent m_hTauntScene offset.
+			"CTFPlayer::StopTaunt"
 			{
 				"library"	"server"
-				"linux"		"@_ZN15CTFGameMovement9TauntMoveEv"
-				"windows"	"\x53\x8B\xDC\x83\xEC\x08\x83\xE4\xF0\x83\xC4\x04\x55\x8B\x6B\x2A\x89\x6C\x24\x2A\x8B\xEC\x83\xEC\x38\x56\x8B\xF1"
+				"linux"		"@_ZN9CTFPlayer9StopTauntEb"
+				"windows"	"\x55\x8B\xEC\x53\x56\x8B\xF1\x57\x8B\x8E\x2A\x2A\x2A\x2A\x85\xC9\x74\x2A\xB8\xFF\x1F\x00\x00\x83\xF9\xFF\x74\x03\x0F\xB7\xC1"
 			}
 		}
 
 		"Offsets"
 		{
+			// The taunt timers are plain private members, so they have no sendprop and cannot
+			// be read directly. They are derived at run time from the networked
+			// m_iSpawnCounter field instead (see ResolveTauntTimerOffsets in
+			// old-taunt-mechanics.sp), using the deltas below. Only plain 4-byte members lie
+			// between the timers and m_iSpawnCounter, so these deltas are the same on linux
+			// and windows; a leading anchor such as m_flVehicleReverseTime is not, because
+			// CEconItemView (which sits in between) is 4 bytes larger on windows.
+			//
+			// m_iSpawnCounter - m_flTauntNextStartTime
+			"CTFPlayer.m_iSpawnCounterMinusTauntNextStartTime"
+			{
+				"linux"		"60"
+				"windows"	"60"
+			}
+			// m_iSpawnCounter - m_flTauntRemoveTime
+			"CTFPlayer.m_iSpawnCounterMinusTauntRemoveTime"
+			{
+				"linux"		"56"
+				"windows"	"56"
+			}
+			// m_iSpawnCounter - m_flVehicleReverseTime. Guards the deltas above: every member
+			// in that span is a plain 4-byte scalar, so a different value means the class
+			// layout between the taunt fields and m_iSpawnCounter changed and the deltas need
+			// to be re-derived.
+			"CTFPlayer.m_iSpawnCounterMinusVehicleReverseTime"
+			{
+				"linux"		"276"
+				"windows"	"280"
+			}
+			// Absolute fallback addresses for the timers, used only when the anchor above
+			// cannot be resolved, and cross-checked against the derived values at startup so
+			// a TF2 update that moves the taunt fields shows up in the error log.
 			"CTFPlayer.m_flTauntNextStartTime"
 			{
 				"linux"		"8528"
 				"windows"	"8516"
+			}
+			"CTFPlayer.m_flTauntRemoveTime"
+			{
+				"linux"		"8532"
+				"windows"	"8520"
 			}
 		}
 
@@ -56,12 +97,19 @@
 				"this"		"entity"
 				"return"	"void"
 			}
-			"CTFGameMovement::TauntMove"
+			"CTFPlayer::StopTaunt"
 			{
-				"signature"	"CTFGameMovement::TauntMove"
+				"signature"	"CTFPlayer::StopTaunt"
 				"callconv"	"thiscall"
-				"this"		"address"
-				"return"	"bool"
+				"this"		"entity"
+				"return"	"void"
+				"arguments"
+				{
+					"bForceRemoveProp"
+					{
+						"type"	"bool"
+					}
+				}
 			}
 		}
 	}

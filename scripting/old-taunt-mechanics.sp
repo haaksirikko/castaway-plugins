@@ -20,10 +20,7 @@ public Plugin myinfo =
 	url = ""
 };
 
-// Matches the client's cl_sidespeed, the value the client puts in sidemove before it
-// zeroes the field out for a taunt. The movement code clamps it to the class max speed,
-// so only the magnitude matters.
-#define TAUNT_STRAFE_SPEED 450.0
+#define TAUNT_BASE_WEAPON 0
 
 ConVar cvar_enable;
 ConVar cvar_cancel_move;
@@ -33,15 +30,27 @@ ConVar cvar_no_delay;
 
 DynamicDetour detour_CTFPlayer_CanMoveDuringTaunt;
 DynamicDetour detour_CTFPlayer_TFPlayerThink;
-DynamicDetour detour_CTFGameMovement_TauntMove;
+DynamicDetour detour_CTFPlayer_StopTaunt;
 
-// Client whose command is currently being processed. OnPlayerRunCmdPre runs at the top of
-// that player's CTFPlayer::PlayerRunCommand and CTFGameMovement::TauntMove is reached from
-// inside the same call, so the movement hook below can tell who it is moving.
-int g_CurrentCommandClient;
+// CTFPlayer::StopTaunt(bForceRemoveProp)
+Handle sdkcall_CTFPlayer_StopTaunt;
 
+int offset_CTFPlayer_m_flTauntStartTime;
 int offset_CTFPlayer_m_flTauntNextStartTime;
+int offset_CTFPlayer_m_flTauntRemoveTime;
+int delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime;
+int delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime;
+int delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime;
 int offset_CTFPlayer_m_bIsTeleportingUsingEurekaEffect;
+
+// Only used to avoid spamming the error log when the resolved taunt timer offsets turn out
+// to be wrong at run time (see AreTauntTimersPlausible).
+bool g_LoggedImplausibleTauntTimers;
+
+// Set only for the synchronous CTFPlayer::StopTaunt call that
+// CTFPlayerShared::OnRemoveTaunting makes while we drop the taunting condition, so the
+// taunt scene and prop survive the cancellation (2013 airborne taunt cancel).
+bool g_StopTauntSuppressed[MAXPLAYERS+1];
 
 enum struct Player_t
 {
@@ -49,20 +58,22 @@ enum struct Player_t
 	bool special_taunt;
 	float taunt_start_time;
 
-	// Movement input is allowed for the active taunt-slide window. It makes
-	// CTFGameMovement::TauntMove leave the command's move values alone.
-	bool taunt_movement_allowed;
+	// The taunting condition was dropped while airborne. The taunt scene, prop and sound
+	// loop stay alive until cancel_end_time.
+	bool cancel_active;
+	float cancel_end_time;
 
 	void ResetBools()
 	{
 		this.slide_override = false;
 		this.special_taunt = false;
-		this.taunt_movement_allowed = false;
 	}
 	void Reset()
 	{
 		this.ResetBools();
 		this.taunt_start_time = 0.0;
+		this.cancel_active = false;
+		this.cancel_end_time = 0.0;
 	}
 }
 Player_t g_Players[MAXPLAYERS+1];
@@ -73,9 +84,10 @@ public void OnPluginStart()
 	cvar_slide_time = CreateConVar("sm_oldtaunt_slide_time", "1.0", "Time window for taunt sliding. Set to 0 to disable sliding, set to -1 for no limit", _, true, -1.0);
 	cvar_slide_special = CreateConVar("sm_oldtaunt_slide_special", "0", "Should special taunts (high five, phlog, eureka) be affected by taunt sliding?", _, true, 0.0, true, 1.0);
 	cvar_no_delay = CreateConVar("sm_oldtaunt_no_delay", "1", "Allow taunting immediately after a taunt is canceled?", _, true, 0.0, true, 1.0);
-	cvar_cancel_move = CreateConVar("sm_oldtaunt_cancel_move", "1", "If a taunt would be canceled by becoming airborne, keep the taunt animation but allow movement?", _, true, 0.0, true, 1.0);
+	cvar_cancel_move = CreateConVar("sm_oldtaunt_cancel_move", "1", "Keep the taunt scene, prop and sound going when becoming airborne would cancel the taunt, while letting the player move and attack?", _, true, 0.0, true, 1.0);
 
 	AutoExecConfig(true, PLUGIN_FILE_NAME);
+	HookEvent("player_death", Event_PlayerDeath);
 
 	GameData conf = LoadGameConfigFile(PLUGIN_FILE_NAME);
 	if (conf == null)
@@ -84,22 +96,95 @@ public void OnPluginStart()
 	}
 	detour_CTFPlayer_CanMoveDuringTaunt = DynamicDetour.FromConf(conf, "CTFPlayer::CanMoveDuringTaunt");
 	detour_CTFPlayer_TFPlayerThink = DynamicDetour.FromConf(conf, "CTFPlayer::TFPlayerThink");
-	detour_CTFGameMovement_TauntMove = DynamicDetour.FromConf(conf, "CTFGameMovement::TauntMove");
+	detour_CTFPlayer_StopTaunt = DynamicDetour.FromConf(conf, "CTFPlayer::StopTaunt");
 	offset_CTFPlayer_m_flTauntNextStartTime = conf.GetOffset("CTFPlayer.m_flTauntNextStartTime");
+	offset_CTFPlayer_m_flTauntRemoveTime = conf.GetOffset("CTFPlayer.m_flTauntRemoveTime");
+	delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime = conf.GetOffset("CTFPlayer.m_iSpawnCounterMinusTauntNextStartTime");
+	delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime = conf.GetOffset("CTFPlayer.m_iSpawnCounterMinusTauntRemoveTime");
+	delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime = conf.GetOffset("CTFPlayer.m_iSpawnCounterMinusVehicleReverseTime");
+
+	StartPrepSDKCall(SDKCall_Entity);
+	if (!PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "CTFPlayer::StopTaunt"))
+	{
+		SetFailState("Failed to prepare sdkcall_CTFPlayer_StopTaunt");
+	}
+	PrepSDKCall_AddParameter(SDKType_Bool, SDKPass_Plain);
+	sdkcall_CTFPlayer_StopTaunt = EndPrepSDKCall();
 	delete conf;
 
 	if (detour_CTFPlayer_CanMoveDuringTaunt == null) SetFailState("Failed to create detour_CTFPlayer_CanMoveDuringTaunt");
 	if (detour_CTFPlayer_TFPlayerThink == null) SetFailState("Failed to create detour_CTFPlayer_TFPlayerThink");
-	if (detour_CTFGameMovement_TauntMove == null) SetFailState("Failed to create detour_CTFGameMovement_TauntMove");
+	if (detour_CTFPlayer_StopTaunt == null) SetFailState("Failed to create detour_CTFPlayer_StopTaunt");
+	if (sdkcall_CTFPlayer_StopTaunt == null) SetFailState("Failed to create sdkcall_CTFPlayer_StopTaunt");
 	if (offset_CTFPlayer_m_flTauntNextStartTime == -1) SetFailState("Failed to get offset_CTFPlayer_m_flTauntNextStartTime");
+	if (offset_CTFPlayer_m_flTauntRemoveTime == -1) SetFailState("Failed to get offset_CTFPlayer_m_flTauntRemoveTime");
+	if (delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime");
+	if (delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime");
+	if (delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime");
+
+	ResolveTauntTimerOffsets();
 
 	offset_CTFPlayer_m_bIsTeleportingUsingEurekaEffect = FindSendPropInfo("CTFPlayer", "m_flKartNextAvailableBoost") + 8;
 
 	detour_CTFPlayer_CanMoveDuringTaunt.Enable(Hook_Post, DetourCallback_CTFPlayer_CanMoveDuringTaunt_Post);
 	detour_CTFPlayer_TFPlayerThink.Enable(Hook_Pre, DetourCallback_CTFPlayer_TFPlayerThink_Pre);
-	detour_CTFGameMovement_TauntMove.Enable(Hook_Pre, DetourCallback_CTFGameMovement_TauntMove);
+	detour_CTFPlayer_StopTaunt.Enable(Hook_Pre, DetourCallback_CTFPlayer_StopTaunt_Pre);
 
 	LogMessage("\"%s\" has loaded.", PLUGIN_NAME);
+}
+
+// The gamedata offsets are the fallback: when the anchor is not where it is expected to be,
+// the absolute offsets (which the maintainer keeps current for TF2 updates) are still used.
+void ResolveTauntTimerOffsets()
+{
+	int gamedata_next_start = offset_CTFPlayer_m_flTauntNextStartTime;
+	int gamedata_remove_time = offset_CTFPlayer_m_flTauntRemoveTime;
+
+	int offset_spawn_counter = FindSendPropInfo("CTFPlayer", "m_iSpawnCounter");
+	int offset_vehicle_reverse = FindSendPropInfo("CTFPlayer", "m_flVehicleReverseTime");
+	int anchor_span = offset_spawn_counter - offset_vehicle_reverse;
+
+	if (
+		offset_spawn_counter == -1 ||
+		offset_vehicle_reverse == -1 ||
+		anchor_span != delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime
+	) {
+		LogError(
+			"Could not resolve the taunt timer anchor (m_iSpawnCounter %d, m_flVehicleReverseTime %d, span %d, expected %d), falling back to the gamedata offsets",
+			offset_spawn_counter,
+			offset_vehicle_reverse,
+			anchor_span,
+			delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime
+		);
+	}
+	else
+	{
+		int next_start = offset_spawn_counter - delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime;
+		int remove_time = offset_spawn_counter - delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime;
+
+		if (next_start != gamedata_next_start || remove_time != gamedata_remove_time)
+		{
+			LogError(
+				"Taunt timer offsets derived from m_iSpawnCounter (next start %d, remove %d) disagree with gamedata (next start %d, remove %d), using the derived ones",
+				next_start,
+				remove_time,
+				gamedata_next_start,
+				gamedata_remove_time
+			);
+		}
+
+		offset_CTFPlayer_m_flTauntNextStartTime = next_start;
+		offset_CTFPlayer_m_flTauntRemoveTime = remove_time;
+	}
+
+	offset_CTFPlayer_m_flTauntStartTime = offset_CTFPlayer_m_flTauntNextStartTime - 4;
+
+	LogMessage(
+		"Taunt timers: start %d, next start %d, remove %d",
+		offset_CTFPlayer_m_flTauntStartTime,
+		offset_CTFPlayer_m_flTauntNextStartTime,
+		offset_CTFPlayer_m_flTauntRemoveTime
+	);
 }
 
 public void OnGameFrame()
@@ -128,11 +213,22 @@ public void TF2_OnConditionAdded(int client, TFCond condition)
 		cvar_enable.BoolValue &&
 		condition == TFCond_Taunting
 	) {
+		// A new taunt takes over the scene, so drop the leftover cancel state without
+		// calling StopTaunt (that would stop the scene the new taunt just started).
+		if (g_Players[client].cancel_active)
+		{
+			g_Players[client].cancel_active = false;
+			g_Players[client].cancel_end_time = 0.0;
+		}
+
 		g_Players[client].taunt_start_time = GetGameTime();
 
-		// Allow taunting immediately if a previous taunt was canceled
-		if (cvar_no_delay.BoolValue)
-		{
+		// Allow taunting immediately if a previous taunt was canceled, but only write once
+		// the resolved offsets have been confirmed to hold the taunt timers.
+		if (
+			cvar_no_delay.BoolValue &&
+			AreTauntTimersPlausible(client)
+		) {
 			SetEntDataFloat(client, offset_CTFPlayer_m_flTauntNextStartTime, g_Players[client].taunt_start_time);
 		}
 
@@ -159,9 +255,56 @@ public void TF2_OnConditionRemoved(int client, TFCond condition)
 	}
 }
 
+// Guards the write in TF2_OnConditionAdded: OnTauntSucceeded has just set these fields, so
+// they must look like a live taunt. Refusing to write keeps a wrong offset from corrupting
+// an unrelated member, and the comparison also rejects NaN.
+bool AreTauntTimersPlausible(int client)
+{
+	float now = GetGameTime();
+	float taunt_start = GetEntDataFloat(client, offset_CTFPlayer_m_flTauntStartTime);
+	float taunt_next_start = GetEntDataFloat(client, offset_CTFPlayer_m_flTauntNextStartTime);
+
+	bool plausible = (
+		taunt_start > 0.0 &&
+		taunt_start <= now + 0.1 &&
+		taunt_next_start > taunt_start &&
+		taunt_next_start > now &&
+		taunt_next_start <= now + 20.0
+	);
+
+	if (!plausible && !g_LoggedImplausibleTauntTimers)
+	{
+		g_LoggedImplausibleTauntTimers = true;
+		LogError(
+			"Taunt timers at the resolved offsets look wrong (start %.2f, next start %.2f, now %.2f), skipping sm_oldtaunt_no_delay",
+			taunt_start,
+			taunt_next_start,
+			now
+		);
+	}
+
+	return plausible;
+}
+
 public void OnClientPutInServer(int client)
 {
+	g_StopTauntSuppressed[client] = false;
 	g_Players[client].Reset();
+}
+
+public void OnClientDisconnect(int client)
+{
+	g_StopTauntSuppressed[client] = false;
+	g_Players[client].Reset();
+}
+
+public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
+{
+	int client = GetClientOfUserId(event.GetInt("userid"));
+	if (client >= 1 && client <= MaxClients)
+	{
+		FinishTauntCancel(client);
+	}
 }
 
 // Taunt sliding historically occurred because of network latency. Upon initiating a taunt,
@@ -199,7 +342,6 @@ public void OnPlayerRunCmdPre(
 	int client, int buttons, int impulse, const float vel[3], const float angles[3],
 	int weapon, int subtype, int cmdnum, int tickcount, int seed, const int mouse[2]
 ) {
-	g_CurrentCommandClient = client;
 	g_Players[client].slide_override = IsTauntSlideActive(client);
 }
 
@@ -218,10 +360,27 @@ MRESReturn DetourCallback_CTFPlayer_CanMoveDuringTaunt_Post(int client, DHookRet
 	return MRES_Ignored;
 }
 
+// Modern TFPlayerThink cancels a taunt once the taunter is airborne: it calls CancelTaunt,
+// which removes TF_COND_TAUNTING and, through CTFPlayerShared::OnRemoveTaunting, stops the
+// taunt scene. 2013 only lost the condition, so the taunt kept running while movement and
+// combat resumed. Reproduce that by dropping the condition ourselves and keeping the scene,
+// prop and sound loop alive until the taunt would have ended.
+//
+// The taunt pose cannot be kept for the taunting player: C_TFPlayer::ClientThink resets
+// GESTURE_SLOT_VCD every frame while IsTaunting() is false, and IsTaunting() is only
+// TF_COND_TAUNTING. The taunt camera is therefore not forced either (m_nForceTauntCam), as
+// the player would sit in third person watching a model that is not taunting. Everyone else
+// still sees the taunt animation, because C_TFPlayer::StopGestureSceneEvent deliberately
+// leaves the gesture alone for scenes without a LOOP event.
 bool IsEligibleRegularFiniteTaunt(int client)
 {
-	if (!cvar_enable.BoolValue || !cvar_cancel_move.BoolValue || !IsClientInGame(client) || !IsPlayerAlive(client))
-	{
+	if (
+		!cvar_enable.BoolValue ||
+		!cvar_cancel_move.BoolValue ||
+		!IsClientInGame(client) ||
+		!IsPlayerAlive(client) ||
+		g_Players[client].special_taunt
+	) {
 		return false;
 	}
 
@@ -230,82 +389,84 @@ bool IsEligibleRegularFiniteTaunt(int client)
 		return false;
 	}
 
+	// Taunts that allow movement are not canceled by becoming airborne in the first place.
 	if (GetEntProp(client, Prop_Send, "m_bAllowMoveDuringTaunt"))
 	{
 		return false;
 	}
 
-	return true;
+	// Standard weapon taunts only: excludes special (high five, partner, phlog, eureka)
+	// and press-and-hold (TAUNT_LONG) taunts.
+	return GetEntProp(client, Prop_Send, "m_iTauntIndex") == TAUNT_BASE_WEAPON;
 }
 
-// Modern TFPlayerThink cancels an airborne taunt. Keep it alive and allow normal taunt
-// movement by setting m_bAllowMoveDuringTaunt; TF_COND_TAUNTING remains intact.
+void CancelTauntKeepScene(int client)
+{
+	float now = GetGameTime();
+	float remove_time = GetEntDataFloat(client, offset_CTFPlayer_m_flTauntRemoveTime);
+	if (remove_time > now + 10.0 || !(remove_time > now))
+	{
+		remove_time = now + 2.0;
+	}
+
+	g_Players[client].cancel_active = true;
+	g_Players[client].cancel_end_time = remove_time;
+
+	// OnRemoveTaunting's StopTaunt call would stop the scene and remove the prop. Keep
+	// them; FinishTauntCancel stops the taunt once it would have finished naturally.
+	g_StopTauntSuppressed[client] = true;
+	TF2_RemoveCondition(client, TFCond_Taunting);
+	g_StopTauntSuppressed[client] = false;
+}
+
+void FinishTauntCancel(int client)
+{
+	if (!g_Players[client].cancel_active)
+	{
+		return;
+	}
+
+	g_Players[client].cancel_active = false;
+	g_Players[client].cancel_end_time = 0.0;
+
+	if (!IsClientInGame(client))
+	{
+		return;
+	}
+
+	// Stops the kept-alive taunt scene, removes its prop and restores the FOV.
+	SDKCall(sdkcall_CTFPlayer_StopTaunt, client, true);
+}
+
 MRESReturn DetourCallback_CTFPlayer_TFPlayerThink_Pre(int client)
 {
+	if (g_Players[client].cancel_active)
+	{
+		if (!IsPlayerAlive(client) || GetGameTime() >= g_Players[client].cancel_end_time)
+		{
+			FinishTauntCancel(client);
+		}
+
+		return MRES_Ignored;
+	}
+
 	if (
-		!g_Players[client].taunt_movement_allowed &&
 		IsEligibleRegularFiniteTaunt(client) &&
 		GetEntPropEnt(client, Prop_Send, "m_hGroundEntity") == -1 &&
 		GetEntProp(client, Prop_Data, "m_nWaterLevel") == 0
 	) {
-		g_Players[client].taunt_movement_allowed = true;
-		SetEntProp(client, Prop_Send, "m_bAllowMoveDuringTaunt", 1);
+		CancelTauntKeepScene(client);
 	}
 
 	return MRES_Ignored;
 }
 
-// CTFGameMovement::TauntMove is the modern pass that owns taunt movement: for an
-// ordinary taunt GetTauntMoveSpeed() is 0, so it overwrites the command's wish velocity
-// (and the move speed it is clamped to) with nothing and the taunter cannot move at all.
-// 2013 had no such pass, so bypass it and let the command's own move values through.
-MRESReturn DetourCallback_CTFGameMovement_TauntMove(Address pThis, DHookReturn ret)
+MRESReturn DetourCallback_CTFPlayer_StopTaunt_Pre(int client, DHookParam params)
 {
-	int client = g_CurrentCommandClient;
-	if (
-		cvar_cancel_move.BoolValue &&
-		client >= 1 &&
-		client <= MaxClients &&
-		g_Players[client].taunt_movement_allowed &&
-		TF2_IsPlayerInCondition(client, TFCond_Taunting)
-	) {
-		ret.Value = false;
+	if (client >= 1 && client <= MaxClients && g_StopTauntSuppressed[client])
+	{
 		return MRES_Supercede;
 	}
 
 	return MRES_Ignored;
-}
-
-// The client zeroes sidemove itself while taunting even when movement is allowed (it uses
-// it to turn the taunt camera instead), but it still sends the strafe buttons, so rebuild
-// the sideways part of the command from them.
-public Action OnPlayerRunCmd(
-	int client, int &buttons, int &impulse, float vel[3], float angles[3],
-	int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2]
-) {
-	if (!cvar_cancel_move.BoolValue || !g_Players[client].taunt_movement_allowed)
-	{
-		return Plugin_Continue;
-	}
-
-	bool moving_forward = (buttons & IN_FORWARD) != 0;
-	bool moving_back = (buttons & IN_BACK) != 0;
-	if (moving_forward != moving_back)
-	{
-		vel[0] = moving_forward ? TAUNT_STRAFE_SPEED : -TAUNT_STRAFE_SPEED;
-	}
-
-	bool left = (buttons & IN_MOVELEFT) != 0;
-	bool right = (buttons & IN_MOVERIGHT) != 0;
-	if (left != right)
-	{
-		vel[1] = right ? TAUNT_STRAFE_SPEED : -TAUNT_STRAFE_SPEED;
-	}
-
-	return Plugin_Continue;
-}
-
-stock bool StrStartsWith(const char[] str, const char[] prefix)
-{
-	return strncmp(str, prefix, strlen(prefix)) == 0;
 }
