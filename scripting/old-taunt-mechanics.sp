@@ -38,9 +38,9 @@ Handle sdkcall_CTFPlayer_StopTaunt;
 int offset_CTFPlayer_m_flTauntStartTime;
 int offset_CTFPlayer_m_flTauntNextStartTime;
 int offset_CTFPlayer_m_flTauntRemoveTime;
-int delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime;
-int delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime;
-int delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime;
+int delta_CTFPlayer_m_iSpawnCounter_m_flTauntNextStartTime;
+int delta_CTFPlayer_m_iSpawnCounter_m_flTauntRemoveTime;
+int delta_CTFPlayer_m_iSpawnCounter_m_flVehicleReverseTime;
 int offset_CTFPlayer_m_bIsTeleportingUsingEurekaEffect;
 
 // Only used to avoid spamming the error log when the resolved taunt timer offsets turn out
@@ -97,11 +97,9 @@ public void OnPluginStart()
 	detour_CTFPlayer_CanMoveDuringTaunt = DynamicDetour.FromConf(conf, "CTFPlayer::CanMoveDuringTaunt");
 	detour_CTFPlayer_TFPlayerThink = DynamicDetour.FromConf(conf, "CTFPlayer::TFPlayerThink");
 	detour_CTFPlayer_StopTaunt = DynamicDetour.FromConf(conf, "CTFPlayer::StopTaunt");
-	offset_CTFPlayer_m_flTauntNextStartTime = conf.GetOffset("CTFPlayer.m_flTauntNextStartTime");
-	offset_CTFPlayer_m_flTauntRemoveTime = conf.GetOffset("CTFPlayer.m_flTauntRemoveTime");
-	delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime = conf.GetOffset("CTFPlayer.m_iSpawnCounterMinusTauntNextStartTime");
-	delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime = conf.GetOffset("CTFPlayer.m_iSpawnCounterMinusTauntRemoveTime");
-	delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime = conf.GetOffset("CTFPlayer.m_iSpawnCounterMinusVehicleReverseTime");
+	delta_CTFPlayer_m_iSpawnCounter_m_flTauntNextStartTime = conf.GetOffset("CTFPlayer.m_iSpawnCounter-m_flTauntNextStartTime");
+	delta_CTFPlayer_m_iSpawnCounter_m_flTauntRemoveTime = conf.GetOffset("CTFPlayer.m_iSpawnCounter-m_flTauntRemoveTime");
+	delta_CTFPlayer_m_iSpawnCounter_m_flVehicleReverseTime = conf.GetOffset("CTFPlayer.m_iSpawnCounter-m_flVehicleReverseTime");
 
 	StartPrepSDKCall(SDKCall_Entity);
 	if (!PrepSDKCall_SetFromConf(conf, SDKConf_Signature, "CTFPlayer::StopTaunt"))
@@ -116,11 +114,9 @@ public void OnPluginStart()
 	if (detour_CTFPlayer_TFPlayerThink == null) SetFailState("Failed to create detour_CTFPlayer_TFPlayerThink");
 	if (detour_CTFPlayer_StopTaunt == null) SetFailState("Failed to create detour_CTFPlayer_StopTaunt");
 	if (sdkcall_CTFPlayer_StopTaunt == null) SetFailState("Failed to create sdkcall_CTFPlayer_StopTaunt");
-	if (offset_CTFPlayer_m_flTauntNextStartTime == -1) SetFailState("Failed to get offset_CTFPlayer_m_flTauntNextStartTime");
-	if (offset_CTFPlayer_m_flTauntRemoveTime == -1) SetFailState("Failed to get offset_CTFPlayer_m_flTauntRemoveTime");
-	if (delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime");
-	if (delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime");
-	if (delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime");
+	if (delta_CTFPlayer_m_iSpawnCounter_m_flTauntNextStartTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime");
+	if (delta_CTFPlayer_m_iSpawnCounter_m_flTauntRemoveTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime");
+	if (delta_CTFPlayer_m_iSpawnCounter_m_flVehicleReverseTime == -1) SetFailState("Failed to get delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime");
 
 	ResolveTauntTimerOffsets();
 
@@ -137,9 +133,6 @@ public void OnPluginStart()
 // the absolute offsets (which the maintainer keeps current for TF2 updates) are still used.
 void ResolveTauntTimerOffsets()
 {
-	int gamedata_next_start = offset_CTFPlayer_m_flTauntNextStartTime;
-	int gamedata_remove_time = offset_CTFPlayer_m_flTauntRemoveTime;
-
 	int offset_spawn_counter = FindSendPropInfo("CTFPlayer", "m_iSpawnCounter");
 	int offset_vehicle_reverse = FindSendPropInfo("CTFPlayer", "m_flVehicleReverseTime");
 	int anchor_span = offset_spawn_counter - offset_vehicle_reverse;
@@ -147,34 +140,20 @@ void ResolveTauntTimerOffsets()
 	if (
 		offset_spawn_counter == -1 ||
 		offset_vehicle_reverse == -1 ||
-		anchor_span != delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime
+		anchor_span != delta_CTFPlayer_m_iSpawnCounter_m_flVehicleReverseTime
 	) {
-		LogError(
-			"Could not resolve the taunt timer anchor (m_iSpawnCounter %d, m_flVehicleReverseTime %d, span %d, expected %d), falling back to the gamedata offsets",
+		SetFailState(
+			"Could not resolve the taunt timer anchor (m_iSpawnCounter %d, m_flVehicleReverseTime %d, span %d, expected %d)",
 			offset_spawn_counter,
 			offset_vehicle_reverse,
 			anchor_span,
-			delta_CTFPlayer_m_iSpawnCounterMinusVehicleReverseTime
+			delta_CTFPlayer_m_iSpawnCounter_m_flVehicleReverseTime
 		);
 	}
 	else
 	{
-		int next_start = offset_spawn_counter - delta_CTFPlayer_m_iSpawnCounterMinusTauntNextStartTime;
-		int remove_time = offset_spawn_counter - delta_CTFPlayer_m_iSpawnCounterMinusTauntRemoveTime;
-
-		if (next_start != gamedata_next_start || remove_time != gamedata_remove_time)
-		{
-			LogError(
-				"Taunt timer offsets derived from m_iSpawnCounter (next start %d, remove %d) disagree with gamedata (next start %d, remove %d), using the derived ones",
-				next_start,
-				remove_time,
-				gamedata_next_start,
-				gamedata_remove_time
-			);
-		}
-
-		offset_CTFPlayer_m_flTauntNextStartTime = next_start;
-		offset_CTFPlayer_m_flTauntRemoveTime = remove_time;
+		offset_CTFPlayer_m_flTauntNextStartTime = offset_spawn_counter - delta_CTFPlayer_m_iSpawnCounter_m_flTauntNextStartTime;
+		offset_CTFPlayer_m_flTauntRemoveTime = offset_spawn_counter - delta_CTFPlayer_m_iSpawnCounter_m_flTauntRemoveTime;
 	}
 
 	offset_CTFPlayer_m_flTauntStartTime = offset_CTFPlayer_m_flTauntNextStartTime - 4;

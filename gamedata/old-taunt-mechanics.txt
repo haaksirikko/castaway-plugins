@@ -46,13 +46,13 @@
 			// CEconItemView (which sits in between) is 4 bytes larger on windows.
 			//
 			// m_iSpawnCounter - m_flTauntNextStartTime
-			"CTFPlayer.m_iSpawnCounterMinusTauntNextStartTime"
+			"CTFPlayer.m_iSpawnCounter-m_flTauntNextStartTime"
 			{
 				"linux"		"60"
 				"windows"	"60"
 			}
 			// m_iSpawnCounter - m_flTauntRemoveTime
-			"CTFPlayer.m_iSpawnCounterMinusTauntRemoveTime"
+			"CTFPlayer.m_iSpawnCounter-m_flTauntRemoveTime"
 			{
 				"linux"		"56"
 				"windows"	"56"
@@ -61,23 +61,10 @@
 			// in that span is a plain 4-byte scalar, so a different value means the class
 			// layout between the taunt fields and m_iSpawnCounter changed and the deltas need
 			// to be re-derived.
-			"CTFPlayer.m_iSpawnCounterMinusVehicleReverseTime"
+			"CTFPlayer.m_iSpawnCounter-m_flVehicleReverseTime"
 			{
 				"linux"		"276"
 				"windows"	"280"
-			}
-			// Absolute fallback addresses for the timers, used only when the anchor above
-			// cannot be resolved, and cross-checked against the derived values at startup so
-			// a TF2 update that moves the taunt fields shows up in the error log.
-			"CTFPlayer.m_flTauntNextStartTime"
-			{
-				"linux"		"8528"
-				"windows"	"8516"
-			}
-			"CTFPlayer.m_flTauntRemoveTime"
-			{
-				"linux"		"8532"
-				"windows"	"8520"
 			}
 		}
 
