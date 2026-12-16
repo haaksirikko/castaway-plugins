@@ -3279,8 +3279,10 @@ public void ApplyRevertsToItem(int entity) {
 		}
 	}
 
-	// Make only the attributes we want visible
+	// Make only the attributes we want visible.
 	if (preserved) {
+		// Strange counters in m_AttributeList may lag behind the live inspect panel.
+		// SOC data can refresh them after a loadout/item refresh; gameplay and local loadout state remain correct.
 		SetEntProp(entity, Prop_Send, "m_bOnlyIterateItemViewAttributes", 1);
 	}
 
