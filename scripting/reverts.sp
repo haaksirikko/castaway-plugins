@@ -2538,21 +2538,20 @@ void PreserveAttributes(int entity) {
     TF2Attrib_ClearCache(entity);
 }
 
-stock void SetAttribute(bool &preserve, int entity, int index, float value) {
-	if (
-		cvar_remove_attributes.BoolValue &&
-		!preserve
-	) {
-		preserve = true;
-		PreserveAttributes(entity);
-	}
-	TF2Attrib_SetByDefIndex(entity, index, value);
-}
-
-void RemoveAttribute(bool &preserve, int entity, int index, float fallback) {
+/**
+ * Remove an attribute from an item. First run preserves all static and SOC attributes.
+ * @note Run this first if attributes are to be removed, as the preservation overrides any prior changes!
+ * 
+ * @param preserved Whether attributes have been preserved
+ * @param entity The item entity
+ * @param index Attribute index
+ * @param fallback Fallback value if not removing
+ */
+void RemoveAttribute(bool &preserved, int entity, int index, float fallback) {
+	// If removing attributes, preserve all static and SOC attributes first
 	if (cvar_remove_attributes.BoolValue) {
-		if (!preserve) {
-			preserve = true;
+		if (!preserved) {
+			preserved = true;
 			PreserveAttributes(entity);
 		}
 		TF2Attrib_RemoveByDefIndex(entity, index);
@@ -2567,15 +2566,16 @@ public void ApplyRevertsToItem(int entity) {
 	char class[64];
 	GetEntityClassname(entity, class, sizeof(class));
 
-	bool remove = false;
+	// track if attributes were preserved (only preserve once) and then set m_bOnlyIterateItemViewAttributes
+	bool preserved = false;
 
 	// part 1
 	switch (index) {
 		case 61, 1006: { if (ItemIsEnabled(Wep_Ambassador)) {
-			RemoveAttribute(remove, entity, 868, 0.0); // crit dmg falloff
+			RemoveAttribute(preserved, entity, 868, 0.0); // crit dmg falloff
 		}}
 		case 450: { if (GetItemVariant(Wep_Atomizer) == 0) {
-			RemoveAttribute(remove, entity, 773, 1.0); // single wep deploy time increased
+			RemoveAttribute(preserved, entity, 773, 1.0); // single wep deploy time increased
 			TF2Attrib_SetByDefIndex(entity, 5, 1.3); // fire rate penalty
 			TF2Attrib_SetByDefIndex(entity, 138, 0.8); // dmg penalty vs players
 			TF2Attrib_SetByDefIndex(entity, 250, 0.0); // air dash count
@@ -2583,15 +2583,15 @@ public void ApplyRevertsToItem(int entity) {
 		case 38, 457, 1000: {
 			// common
 			if (ItemIsEnabled(Wep_Axtinguisher)) {
-				RemoveAttribute(remove, entity, 1, 1.0); // damage penalty
-				RemoveAttribute(remove, entity, 772, 1.0); // single wep holster time increased
-				RemoveAttribute(remove, entity, 2067, 0.0); // attack minicrits and consumes burning
+				RemoveAttribute(preserved, entity, 1, 1.0); // damage penalty
+				RemoveAttribute(preserved, entity, 772, 1.0); // single wep holster time increased
+				RemoveAttribute(preserved, entity, 2067, 0.0); // attack minicrits and consumes burning
 				TF2Attrib_SetByDefIndex(entity, 21, 0.5); // dmg penalty vs nonburning
 			}
 			// specific
 			switch (GetItemVariant(Wep_Axtinguisher)) {
 				case 0: {
-					RemoveAttribute(remove, entity, 15, 1.0); // crit mod disabled
+					RemoveAttribute(preserved, entity, 15, 1.0); // crit mod disabled
 					TF2Attrib_SetByDefIndex(entity, 20, 1.0); // crit vs burning players
 					TF2Attrib_SetByDefIndex(entity, 22, 1.0); // no crit vs nonburning
 				}
@@ -2603,7 +2603,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 772: {
 			// common
 			if (ItemIsEnabled(Wep_BabyFace)) {
-				RemoveAttribute(remove, entity, 733, 0.0); // lose hype on take damage
+				RemoveAttribute(preserved, entity, 733, 0.0); // lose hype on take damage
 			}
 			// specific
 			switch (GetItemVariant(Wep_BabyFace)) {
@@ -2611,7 +2611,7 @@ public void ApplyRevertsToItem(int entity) {
 					TF2Attrib_SetByDefIndex(entity, 419, 25.0); // hype resets on jump
 				}
 				case 1: {
-					RemoveAttribute(remove, entity, 3, 1.0); // clip size penalty
+					RemoveAttribute(preserved, entity, 3, 1.0); // clip size penalty
 					TF2Attrib_SetByDefIndex(entity, 1, 0.70); // damage penalty
 					TF2Attrib_SetByDefIndex(entity, 54, 0.65); // move speed penalty
 					TF2Attrib_SetByDefIndex(entity, 106, 0.6); // weapon spread bonus
@@ -2622,8 +2622,8 @@ public void ApplyRevertsToItem(int entity) {
 		case 40, 1146: {
 			// common for non-airblast
 			if (GetItemVariant(Wep_Backburner) >= 1) {
-				RemoveAttribute(remove, entity, 170, 1.0); // +0% airblast cost
-				RemoveAttribute(remove, entity, 783, 0.0); // Extinguishing teammates restores 0 health
+				RemoveAttribute(preserved, entity, 170, 1.0); // +0% airblast cost
+				RemoveAttribute(preserved, entity, 783, 0.0); // Extinguishing teammates restores 0 health
 				TF2Attrib_SetByDefIndex(entity, 356, 1.0); // No airblast
 			}
 			switch (GetItemVariant(Wep_Backburner)) {
@@ -2639,7 +2639,7 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 226: { if (ItemIsEnabled(Wep_Battalions)) {
-			RemoveAttribute(remove, entity, 26, 0.0); // +0 max health on wearer
+			RemoveAttribute(preserved, entity, 26, 0.0); // +0 max health on wearer
 		}}
 		case 402: { switch (GetItemVariant(Wep_BazaarBargain)) {
 			case 0: {
@@ -2650,22 +2650,22 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}}
 		case 237: { if (GetItemVariant(Wep_RocketJumper) == 1) {
-			RemoveAttribute(remove, entity, 15, 1.0); // crit mod disabled
-			RemoveAttribute(remove, entity, 400, 0.0); // cannot_pick_up_intelligence
+			RemoveAttribute(preserved, entity, 15, 1.0); // crit mod disabled
+			RemoveAttribute(preserved, entity, 400, 0.0); // cannot_pick_up_intelligence
 		}}
 		case 730: { if (ItemIsEnabled(Wep_Beggars)) {
-			RemoveAttribute(remove, entity, 100, 1.0); // blast radius decreased
+			RemoveAttribute(preserved, entity, 100, 1.0); // blast radius decreased
 		}}
 		case 228, 1085: { if (ItemIsEnabled(Wep_BlackBox)) {
-			RemoveAttribute(remove, entity, 741, 0.0); // On Hit: Gain up to +0 health per attack
+			RemoveAttribute(preserved, entity, 741, 0.0); // On Hit: Gain up to +0 health per attack
 			TF2Attrib_SetByDefIndex(entity, 110, 15.0); // On Hit: +15 health
 		}}
 		case 36: { if (ItemIsEnabled(Wep_Blutsauger)) {
-			RemoveAttribute(remove, entity, 881, 0.0); // -0 health regenerated per second on wearer
+			RemoveAttribute(preserved, entity, 881, 0.0); // -0 health regenerated per second on wearer
 			TF2Attrib_SetByDefIndex(entity, 15, 0.0); // No random critical hits
 		}}
 		case 405, 608: { if (ItemIsEnabled(Wep_Booties)) {
-			RemoveAttribute(remove, entity, 788, 1.0); // move speed bonus shield required
+			RemoveAttribute(preserved, entity, 788, 1.0); // move speed bonus shield required
 			TF2Attrib_SetByDefIndex(entity, 107, 1.1); // move speed bonus
 		}}
 		case 311: {
@@ -2674,7 +2674,7 @@ public void ApplyRevertsToItem(int entity) {
 					TF2Attrib_SetByDefIndex(entity, 798, 1.1); // +10% damage vulnerability while active
 				}
 				case 1: {
-					RemoveAttribute(remove, entity, 798, 1.0); // +0% damage vulnerability while active
+					RemoveAttribute(preserved, entity, 798, 1.0); // +0% damage vulnerability while active
 				}
 			}
 		}
@@ -2684,18 +2684,18 @@ public void ApplyRevertsToItem(int entity) {
 		case 232: {
 			// common
 			if (ItemIsEnabled(Wep_Bushwacka)) {
-				RemoveAttribute(remove, entity, 128, 0.0); // When weapon is active:
-				RemoveAttribute(remove, entity, 412, 1.0); // 0% damage vulnerability on wearer
+				RemoveAttribute(preserved, entity, 128, 0.0); // When weapon is active:
+				RemoveAttribute(preserved, entity, 412, 1.0); // 0% damage vulnerability on wearer
 				TF2Attrib_SetByDefIndex(entity, 61, 1.2); // 20% fire damage vulnerability on wearer
 			}
 			// specific
 			if (GetItemVariant(Wep_Bushwacka) == 0) {
-				RemoveAttribute(remove, entity, 15, 1.0); // random crits enabled
+				RemoveAttribute(preserved, entity, 15, 1.0); // random crits enabled
 			}
 		}
 		case 307: { if (ItemIsEnabled(Wep_Caber)) {
-			RemoveAttribute(remove, entity, 5, 1.0); // fire rate penalty
-			RemoveAttribute(remove, entity, 773, 1.0); // single wep deploy time increased
+			RemoveAttribute(preserved, entity, 5, 1.0); // fire rate penalty
+			RemoveAttribute(preserved, entity, 773, 1.0); // single wep deploy time increased
 			TF2Attrib_SetByDefIndex(entity, 476, 100.0 / 75.0); // +33% damage bonus (for explosion, is canceled out for melee)
 		}}
 		case 996: {
@@ -2713,8 +2713,8 @@ public void ApplyRevertsToItem(int entity) {
 		case 751: {
 			// common
 			if (ItemIsEnabled(Wep_CleanerCarbine)) {
-				RemoveAttribute(remove, entity, 779, 0.0); // minicrit boost when charged
-				RemoveAttribute(remove, entity, 780, 0.0); // minicrit boost charge rate
+				RemoveAttribute(preserved, entity, 779, 0.0); // minicrit boost when charged
+				RemoveAttribute(preserved, entity, 780, 0.0); // minicrit boost charge rate
 				TF2Attrib_SetByDefIndex(entity, 5, 1.35); // 35% slower firing speed
 			}
 			// specific
@@ -2728,15 +2728,15 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 327: { if (ItemIsEnabled(Wep_Claidheamh)) {
-			RemoveAttribute(remove, entity, 128, 0.0); // When weapon is active:
-			RemoveAttribute(remove, entity, 412, 1.0); // 0% damage vulnerability on wearer
+			RemoveAttribute(preserved, entity, 128, 0.0); // When weapon is active:
+			RemoveAttribute(preserved, entity, 412, 1.0); // 0% damage vulnerability on wearer
 			TF2Attrib_SetByDefIndex(entity, 125, -15.0); // -15 max health on wearer
 		}}
 		case 354: { if (ItemIsEnabled(Wep_Concheror)) {
 			TF2Attrib_SetByDefIndex(entity, 57, 2.0); // +2 health regenerated per second on wearer
 		}}
 		case 441: { if (ItemIsEnabled(Wep_CowMangler)) {
-			RemoveAttribute(remove, entity, 869, 0.0); // Minicrits whenever it would normally crit
+			RemoveAttribute(preserved, entity, 869, 0.0); // Minicrits whenever it would normally crit
 			TF2Attrib_SetByDefIndex(entity, 1, 0.9); // -10% damage penalty
 			TF2Attrib_SetByDefIndex(entity, 96, 1.05); // 5% slower reload time
 			TF2Attrib_SetByDefIndex(entity, 288, 1.0); // Cannot be crit boosted (does nothing, handled elsewhere)
@@ -2745,7 +2745,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 163: {
 			// common
 			if (ItemIsEnabled(Wep_CritCola)) {
-				RemoveAttribute(remove, entity, 814, 0.0); // no mark-for-death on attack
+				RemoveAttribute(preserved, entity, 814, 0.0); // no mark-for-death on attack
 			}
 			// specific
 			switch (GetItemVariant(Wep_CritCola)) { case 0, 1: {
@@ -2755,8 +2755,8 @@ public void ApplyRevertsToItem(int entity) {
 		case 231: {
 			// common
 			if (ItemIsEnabled(Wep_Darwin)) {
-				RemoveAttribute(remove, entity, 60, 1.0); // +0% fire damage resistance on wearer
-				RemoveAttribute(remove, entity, 527, 0.0); // Immune to the effects of afterburn (not)
+				RemoveAttribute(preserved, entity, 60, 1.0); // +0% fire damage resistance on wearer
+				RemoveAttribute(preserved, entity, 527, 0.0); // Immune to the effects of afterburn (not)
 				TF2Attrib_SetByDefIndex(entity, 26, 25.0); // +25 max health on wearer
 			}
 			// specific
@@ -2766,9 +2766,9 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 215: { if (ItemIsEnabled(Wep_Degreaser)) {
-			RemoveAttribute(remove, entity, 170, 1.0); // airblast cost increased
-			RemoveAttribute(remove, entity, 199, 1.0); // switch from wep deploy time decreased
-			RemoveAttribute(remove, entity, 547, 1.0); // single wep deploy time decreased
+			RemoveAttribute(preserved, entity, 170, 1.0); // airblast cost increased
+			RemoveAttribute(preserved, entity, 199, 1.0); // switch from wep deploy time decreased
+			RemoveAttribute(preserved, entity, 547, 1.0); // single wep deploy time decreased
 			TF2Attrib_SetByDefIndex(entity, 1, 0.9); // damage penalty
 			TF2Attrib_SetByDefIndex(entity, 72, 0.75); // weapon burn dmg reduced
 			TF2Attrib_SetByDefIndex(entity, 178, 0.35); // deploy time decreased
@@ -2776,7 +2776,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 460: {
 			// common
 			if (ItemIsEnabled(Wep_Enforcer)) {
-				RemoveAttribute(remove, entity, 797, 0.0); // Attacks pierce damage resistance effects and bonuses (not)
+				RemoveAttribute(preserved, entity, 797, 0.0); // Attacks pierce damage resistance effects and bonuses (not)
 				TF2Attrib_SetByDefIndex(entity, 2, 1.2); // +20% damage bonus
 			}
 			// specific
@@ -2785,31 +2785,31 @@ public void ApplyRevertsToItem(int entity) {
 					TF2Attrib_SetByDefIndex(entity, 410, 1.0 / 1.2); // -16.667% damage bonus while disguised; cancels out the 20% dmg bonus
 				}
 				case 1: {
-					RemoveAttribute(remove, entity, 5, 1.0); // 0% slower firing speed
-					RemoveAttribute(remove, entity, 15, 1.0); // enable random critical hits
-					RemoveAttribute(remove, entity, 410, 1.0); // +0% damage bonus while disguised
+					RemoveAttribute(preserved, entity, 5, 1.0); // 0% slower firing speed
+					RemoveAttribute(preserved, entity, 15, 1.0); // enable random critical hits
+					RemoveAttribute(preserved, entity, 410, 1.0); // +0% damage bonus while disguised
 					TF2Attrib_SetByDefIndex(entity, 253, 0.5); // 0.5 sec increase in time taken to cloak
 				}
 			}
 		}
 		case 128, 775: { if (ItemIsEnabled(Wep_Pickaxe)) {
-			RemoveAttribute(remove, entity, 128, 0.0); // When weapon is active:
-			RemoveAttribute(remove, entity, 740, 1.0); // 0% less healing from Medic sources
+			RemoveAttribute(preserved, entity, 128, 0.0); // When weapon is active:
+			RemoveAttribute(preserved, entity, 740, 1.0); // 0% less healing from Medic sources
 			TF2Attrib_SetByDefIndex(entity, 115, 0.0); // Damage increases as user becomes injured (display only)
 			TF2Attrib_SetByDefIndex(entity, 235, 2.0); // Move speed increases as user becomes injured
 			TF2Attrib_SetByDefIndex(entity, 236, 1.0); // Blocks healing when in use
 			if (index == 775) {
-				RemoveAttribute(remove, entity, 414, 0.0); // self mark for death
+				RemoveAttribute(preserved, entity, 414, 0.0); // self mark for death
 			}
 		}}
 		case 225, 574: { if (ItemIsEnabled(Wep_EternalReward)) {
-			RemoveAttribute(remove, entity, 34, 1.0); // mult cloak meter consume rate
-			RemoveAttribute(remove, entity, 816, 0.0); // mod disguise consumes cloak
+			RemoveAttribute(preserved, entity, 34, 1.0); // mult cloak meter consume rate
+			RemoveAttribute(preserved, entity, 816, 0.0); // mod disguise consumes cloak
 			TF2Attrib_SetByDefIndex(entity, 155, 1.0); // cannot disguise
 		}}
 		case 426: {
 			if (ItemIsEnabled(Wep_Eviction)) {
-				RemoveAttribute(remove, entity, 855, 0.0); // mod maxhealth drain rate
+				RemoveAttribute(preserved, entity, 855, 0.0); // mod maxhealth drain rate
 			}
 			switch (GetItemVariant(Wep_Eviction)) {
 				case 0: {
@@ -2817,7 +2817,7 @@ public void ApplyRevertsToItem(int entity) {
 					TF2Attrib_SetByDefIndex(entity, 852, 1.2); // mult_dmgtaken_active
 				}
 				case 1: {
-					RemoveAttribute(remove, entity, 851, 1.0); // +0% faster move speed on wearer
+					RemoveAttribute(preserved, entity, 851, 1.0); // +0% faster move speed on wearer
 					TF2Attrib_SetByDefIndex(entity, 6, 0.5); // +50% faster firing speed
 				}
 			}
@@ -2825,12 +2825,12 @@ public void ApplyRevertsToItem(int entity) {
 		case 331: {
 			// common (also pre-Jungle Inferno)
 			if (ItemIsEnabled(Wep_FistsSteel)) {
-				RemoveAttribute(remove, entity, 853, 1.0); // mult patient overheal penalty active
-				RemoveAttribute(remove, entity, 854, 1.0); // mult health fromhealers penalty active
+				RemoveAttribute(preserved, entity, 853, 1.0); // mult patient overheal penalty active
+				RemoveAttribute(preserved, entity, 854, 1.0); // mult health fromhealers penalty active
 			}
 			// common for pre-toughbreak
 			if (GetItemVariant(Wep_FistsSteel) >= 1) {
-				RemoveAttribute(remove, entity, 772, 1.0); // single wep holster time increased
+				RemoveAttribute(preserved, entity, 772, 1.0); // single wep holster time increased
 			}
 			// specific
 			switch (GetItemVariant(Wep_FistsSteel)) {
@@ -2843,13 +2843,13 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 416: { if (ItemIsEnabled(Wep_MarketGardener)) {
-			RemoveAttribute(remove, entity, 5, 1.0); // fire rate penalty
+			RemoveAttribute(preserved, entity, 5, 1.0); // fire rate penalty
 		}}
 		case 239, 1084, 1100: {
 			// common
 			if (ItemIsEnabled(Wep_GRU)) {
-				RemoveAttribute(remove, entity, 772, 1.0); // single wep holster time increased
-				RemoveAttribute(remove, entity, 855, 0.0); // mod maxhealth drain rate
+				RemoveAttribute(preserved, entity, 772, 1.0); // single wep holster time increased
+				RemoveAttribute(preserved, entity, 855, 0.0); // mod maxhealth drain rate
 				TF2Attrib_SetByDefIndex(entity, 128, 1.0); // When weapon is active:
 			}
 			// specific
@@ -2876,43 +2876,43 @@ public void ApplyRevertsToItem(int entity) {
 		case 329: {
 			// common
 			if (ItemIsEnabled(Wep_Jag)) {
-				RemoveAttribute(remove, entity, 775, 1.0); // -0% damage penalty vs buildings
+				RemoveAttribute(preserved, entity, 775, 1.0); // -0% damage penalty vs buildings
 			}
 			// specific
 			if (GetItemVariant(Wep_Jag) == 1) {
-				RemoveAttribute(remove, entity, 6, 1.0); // +0% faster firing speed
-				RemoveAttribute(remove, entity, 95, 1.0); // -0% slower repair rate
+				RemoveAttribute(preserved, entity, 6, 1.0); // +0% faster firing speed
+				RemoveAttribute(preserved, entity, 95, 1.0); // -0% slower repair rate
 			}
 		}
 		case 414: { if (ItemIsEnabled(Wep_LibertyLauncher)) {
-			RemoveAttribute(remove, entity, 1, 1.0); // damage penalty
-			RemoveAttribute(remove, entity, 4, 1.0); // clip size bonus
-			RemoveAttribute(remove, entity, 135, 1.0); // rocket jump damage reduction
+			RemoveAttribute(preserved, entity, 1, 1.0); // damage penalty
+			RemoveAttribute(preserved, entity, 4, 1.0); // clip size bonus
+			RemoveAttribute(preserved, entity, 135, 1.0); // rocket jump damage reduction
 			TF2Attrib_SetByDefIndex(entity, 3, 0.75); // clip size penalty
 		}}
 		case 308: {
 			// common
 			if (ItemIsEnabled(Wep_LochLoad)) {
-				RemoveAttribute(remove, entity, 137, 1.0); // +0% damage vs buildings
+				RemoveAttribute(preserved, entity, 137, 1.0); // +0% damage vs buildings
 				TF2Attrib_SetByDefIndex(entity, 2, 1.2); // +20% damage bonus
 			}
 			// specific
 			if (GetItemVariant(Wep_LochLoad) == 1) {
-				RemoveAttribute(remove, entity, 100, 1.0); // -0% explosion radius
-				RemoveAttribute(remove, entity, 681, 0.0); // grenade no spin
+				RemoveAttribute(preserved, entity, 100, 1.0); // -0% explosion radius
+				RemoveAttribute(preserved, entity, 681, 0.0); // grenade no spin
 				TF2Attrib_SetByDefIndex(entity, 3, 0.5); // -50% clip size
 				TF2Attrib_SetByDefIndex(entity, 207, 1.25); // +25% damage to self
 			}
 		}
 #if defined MEMORY_PATCHES
 		case 222, 1121: { if (ItemIsEnabled(Wep_MadMilk)) {
-			RemoveAttribute(remove, entity, 784, 1.0); // extinguish reduces cooldown
+			RemoveAttribute(preserved, entity, 784, 1.0); // extinguish reduces cooldown
 		}}
 #endif
 		case 41: {
 			// common for pre-gunmettle
 			if (GetItemVariant(Wep_Natascha) >= 1) {
-				RemoveAttribute(remove, entity, 738, 1.0); // 0% damage resistance when below 50% health and spun up
+				RemoveAttribute(preserved, entity, 738, 1.0); // 0% damage resistance when below 50% health and spun up
 			}
 			// specific
 			switch (GetItemVariant(Wep_Natascha)) {
@@ -2920,15 +2920,15 @@ public void ApplyRevertsToItem(int entity) {
 					TF2Attrib_SetByDefIndex(entity, 76, 1.5); // +50% max primary ammo on wearer
 				}
 				case 2: {
-					RemoveAttribute(remove, entity, 86, 1.0); // 0% slower spin up time
+					RemoveAttribute(preserved, entity, 86, 1.0); // 0% slower spin up time
 				}
 			}
 		}
 		case 1153: { if (ItemIsEnabled(Wep_PanicAttack)) {
-			RemoveAttribute(remove, entity, 1, 1.0); // -0% damage penalty
-			RemoveAttribute(remove, entity, 45, 1.0); // +0% bullets per shot
-			RemoveAttribute(remove, entity, 808, 0.0); // Successive shots become less accurate
-			RemoveAttribute(remove, entity, 809, 0.0); // Fires a wide, fixed shot pattern
+			RemoveAttribute(preserved, entity, 1, 1.0); // -0% damage penalty
+			RemoveAttribute(preserved, entity, 45, 1.0); // +0% bullets per shot
+			RemoveAttribute(preserved, entity, 808, 0.0); // Successive shots become less accurate
+			RemoveAttribute(preserved, entity, 809, 0.0); // Fires a wide, fixed shot pattern
 			TF2Attrib_SetByDefIndex(entity, 97, 0.5); // 50% faster reload time
 			TF2Attrib_SetByDefIndex(entity, 394, 0.7); // +30% faster firing speed (hidden)
 			TF2Attrib_SetByDefIndex(entity, 424, 0.66); // -34% clip size (hidden)
@@ -2951,16 +2951,16 @@ public void ApplyRevertsToItem(int entity) {
 				ItemIsEnabled(Wep_PocketPistol) &&
 				GetItemVariant(Wep_PocketPistol) != 1
 			) {
-				RemoveAttribute(remove, entity, 3, 1.0); // -0% clip size
-				RemoveAttribute(remove, entity, 6, 1.0); // +0% faster firing speed
+				RemoveAttribute(preserved, entity, 3, 1.0); // -0% clip size
+				RemoveAttribute(preserved, entity, 6, 1.0); // +0% faster firing speed
 				TF2Attrib_SetByDefIndex(entity, 5, 1.25); // 25% slower firing speed
 				TF2Attrib_SetByDefIndex(entity, 275, 1.0); // Wearer never takes falling damage
 			}
 			// specific
 			switch (GetItemVariant(Wep_PocketPistol)) {
 				case 0: { // Release Pocket Pistol
-					RemoveAttribute(remove, entity, 16, 0.0); // On Hit: Gain up to +0 health
-					RemoveAttribute(remove, entity, 128, 0.0); // When weapon is active:
+					RemoveAttribute(preserved, entity, 16, 0.0); // On Hit: Gain up to +0 health
+					RemoveAttribute(preserved, entity, 128, 0.0); // When weapon is active:
 					TF2Attrib_SetByDefIndex(entity, 26, 15.0); // +15 max health on wearer
 					TF2Attrib_SetByDefIndex(entity, 61, 1.5); // 50% fire damage vulnerability on wearer
 				}
@@ -2979,9 +2979,9 @@ public void ApplyRevertsToItem(int entity) {
 		case 214: {
 			// common for pre-2013
 			if (GetItemVariant(Wep_Powerjack) >= 1) {
-				RemoveAttribute(remove, entity, 107, 1.0); // +0% faster move speed on wearer
-				RemoveAttribute(remove, entity, 128, 0.0); // When weapon is active:
-				RemoveAttribute(remove, entity, 412, 1.0); // 0% damage vulnerability on wearer
+				RemoveAttribute(preserved, entity, 107, 1.0); // +0% faster move speed on wearer
+				RemoveAttribute(preserved, entity, 128, 0.0); // When weapon is active:
+				RemoveAttribute(preserved, entity, 412, 1.0); // 0% damage vulnerability on wearer
 			}
 			// common (also pre-Gun Mettle)
 			if (ItemIsEnabled(Wep_Powerjack)) {
@@ -3000,17 +3000,17 @@ public void ApplyRevertsToItem(int entity) {
 			// Overheal on kill handled elsewhere
 		}
 		case 404: { if (ItemIsEnabled(Wep_Persian)) {
-			RemoveAttribute(remove, entity, 77, 1.0); // -0% max primary ammo on wearer
-			RemoveAttribute(remove, entity, 79, 1.0); // -0% max secondary ammo on wearer
-			RemoveAttribute(remove, entity, 778, 0.0); // Melee hits refill 0% of your charge meter
-			RemoveAttribute(remove, entity, 782, 0.0); // Ammo boxes collected also (don't) refill your charge meter
+			RemoveAttribute(preserved, entity, 77, 1.0); // -0% max primary ammo on wearer
+			RemoveAttribute(preserved, entity, 79, 1.0); // -0% max secondary ammo on wearer
+			RemoveAttribute(preserved, entity, 778, 0.0); // Melee hits refill 0% of your charge meter
+			RemoveAttribute(preserved, entity, 782, 0.0); // Ammo boxes collected also (don't) refill your charge meter
 			TF2Attrib_SetByDefIndex(entity, 249, 2.0); // +100% increase in charge recharge rate
 			TF2Attrib_SetByDefIndex(entity, 258, 1.0); // Ammo collected from ammo boxes becomes health
 		}}
 		case 57: { if (ItemIsEnabled(Wep_Razorback)) {
-			RemoveAttribute(remove, entity, 800, 1.0); // -0% maximum overheal on wearer
-			RemoveAttribute(remove, entity, 801, 0.0); // item_meter_charge_rate: 0
-			RemoveAttribute(remove, entity, 856, 0.0); // item_meter_charge_type: ATTRIBUTE_METER_TYPE_NONE
+			RemoveAttribute(preserved, entity, 800, 1.0); // -0% maximum overheal on wearer
+			RemoveAttribute(preserved, entity, 801, 0.0); // item_meter_charge_rate: 0
+			RemoveAttribute(preserved, entity, 856, 0.0); // item_meter_charge_type: ATTRIBUTE_METER_TYPE_NONE
 		}}
 		case 411: { if (ItemIsEnabled(Wep_QuickFix)) {
 			TF2Attrib_SetByDefIndex(entity, 10, 1.25); // +25% ÜberCharge rate
@@ -3027,7 +3027,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 997: {
 			// common
 			if (ItemIsEnabled(Wep_RescueRanger)) {
-				RemoveAttribute(remove, entity, 880, 0.0); // 0-to-1 health-to-metal ratio when repairing buildings
+				RemoveAttribute(preserved, entity, 880, 0.0); // 0-to-1 health-to-metal ratio when repairing buildings
 			}
 			// specific
 			switch (GetItemVariant(Wep_RescueRanger)) {
@@ -3046,8 +3046,8 @@ public void ApplyRevertsToItem(int entity) {
 				ItemIsEnabled(Wep_ReserveShooter) &&
 				GetItemVariant(Wep_ReserveShooter) != 1
 			) {
-				RemoveAttribute(remove, entity, 547, 1.0); // This weapon deploys 0% faster
-				RemoveAttribute(remove, entity, 114, 0.0); // mod mini-crit airborne
+				RemoveAttribute(preserved, entity, 547, 1.0); // This weapon deploys 0% faster
+				RemoveAttribute(preserved, entity, 114, 0.0); // mod mini-crit airborne
 				TF2Attrib_SetByDefIndex(entity, 178, 0.85); // 15% faster weapon switch
 			}
 			// specific
@@ -3065,8 +3065,8 @@ public void ApplyRevertsToItem(int entity) {
 			// specific
 			switch (GetItemVariant(Wep_DeadRinger)) {
 				case 0, 2: {
-					RemoveAttribute(remove, entity, 83, 1.0); // cloak consume rate decreased
-					RemoveAttribute(remove, entity, 726, 1.0); // cloak consume on feign death activate
+					RemoveAttribute(preserved, entity, 83, 1.0); // cloak consume rate decreased
+					RemoveAttribute(preserved, entity, 726, 1.0); // cloak consume on feign death activate
 					TF2Attrib_SetByDefIndex(entity, 35, 1.8); // mult cloak meter regen rate
 					TF2Attrib_SetByDefIndex(entity, 82, 1.6); // cloak consume rate increased
 				}
@@ -3085,7 +3085,7 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 125, -30.0); // -30 max health on wearer
 			}
 			case 3: {
-				RemoveAttribute(remove, entity, 125, 0.0); // -0 max health on wearer
+				RemoveAttribute(preserved, entity, 125, 0.0); // -0 max health on wearer
 				TF2Attrib_SetByDefIndex(entity, 49, 1.0); // Disables double jump
 			}
 		}}
@@ -3094,7 +3094,7 @@ public void ApplyRevertsToItem(int entity) {
 			TF2Attrib_SetByDefIndex(entity, 856, 0.0); // item_meter_charge_type: ATTRIBUTE_METER_TYPE_NONE
 		}}
 		case 130: { if (ItemIsEnabled(Wep_Scottish)) {
-			RemoveAttribute(remove, entity, 6, 1.0); // fire rate bonus
+			RemoveAttribute(preserved, entity, 6, 1.0); // fire rate bonus
 			TF2Attrib_SetByDefIndex(entity, 120, 0.4); // sticky arm time penalty
 		}}
 		case 528: {
@@ -3110,11 +3110,11 @@ public void ApplyRevertsToItem(int entity) {
 		case 220: {
 			// common (also pre-Manniversary Shortstop)
 			if (ItemIsEnabled(Wep_Shortstop)) {
-				RemoveAttribute(remove, entity, 128, 0.0); // When weapon is active:
-				RemoveAttribute(remove, entity, 241, 1.0); // reload time increased hidden
-				RemoveAttribute(remove, entity, 534, 1.0); // airblast vulnerability multiplier hidden
-				RemoveAttribute(remove, entity, 535, 1.0); // damage force increase hidden
-				RemoveAttribute(remove, entity, 536, 1.0); // damage force increase text
+				RemoveAttribute(preserved, entity, 128, 0.0); // When weapon is active:
+				RemoveAttribute(preserved, entity, 241, 1.0); // reload time increased hidden
+				RemoveAttribute(preserved, entity, 534, 1.0); // airblast vulnerability multiplier hidden
+				RemoveAttribute(preserved, entity, 535, 1.0); // damage force increase hidden
+				RemoveAttribute(preserved, entity, 536, 1.0); // damage force increase text
 			}
 			// Release Shortstop
 			if (GetItemVariant(Wep_Shortstop) == 1) {
@@ -3133,7 +3133,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 448: {
 			// common
 			if (ItemIsEnabled(Wep_SodaPopper)) {
-				RemoveAttribute(remove, entity, 793, 0.0); // hype on damage
+				RemoveAttribute(preserved, entity, 793, 0.0); // hype on damage
 			}
 			// specific
 			if (GetItemVariant(Wep_SodaPopper) == 1) {
@@ -3141,12 +3141,12 @@ public void ApplyRevertsToItem(int entity) {
 			}	
 		}
 		case 413: { if (ItemIsEnabled(Wep_Solemn)) {
-			RemoveAttribute(remove, entity, 5, 1.0); // fire rate penalty
+			RemoveAttribute(preserved, entity, 5, 1.0); // fire rate penalty
 		}}
 		case 406: {
 			// common
 			if (ItemIsEnabled(Wep_SplendidScreen)) {
-				RemoveAttribute(remove, entity, 249, 1.0); // +0% increase in charge recharge rate
+				RemoveAttribute(preserved, entity, 249, 1.0); // +0% increase in charge recharge rate
 				TF2Attrib_SetByDefIndex(entity, 247, 1.0); // Can deal charge impact damage at any range
 			}
 			// specific
@@ -3173,14 +3173,14 @@ public void ApplyRevertsToItem(int entity) {
 		case 265: {
 			// common
 			if (ItemIsEnabled(Wep_StickyJumper)) {
-				RemoveAttribute(remove, entity, 89, 0.0); // max pipebombs decreased
+				RemoveAttribute(preserved, entity, 89, 0.0); // max pipebombs decreased
 			}
 			if (GetItemVariant(Wep_StickyJumper) >= 1) {
-				RemoveAttribute(remove, entity, 400, 0.0); // cannot_pick_up_intelligence
+				RemoveAttribute(preserved, entity, 400, 0.0); // cannot_pick_up_intelligence
 			}
 			// specific
 			if (GetItemVariant(Wep_StickyJumper) == 2) {
-				RemoveAttribute(remove, entity, 15, 1.0); // crit mod disabled
+				RemoveAttribute(preserved, entity, 15, 1.0); // crit mod disabled
 				TF2Attrib_SetByDefIndex(entity, 61, 2.0); // 100% fire damage vulnerability on wearer
 				TF2Attrib_SetByDefIndex(entity, 65, 2.0); // 100% explosive damage vulnerability on wearer
 				TF2Attrib_SetByDefIndex(entity, 67, 2.0); // 100% bullet damage vulnerability on wearer
@@ -3193,7 +3193,7 @@ public void ApplyRevertsToItem(int entity) {
 		case 424: {
 			// common for pre-gunmettle
 			if (GetItemVariant(Wep_Tomislav) >= 1) {
-				RemoveAttribute(remove, entity, 106, 1.0); // 0% more accurate
+				RemoveAttribute(preserved, entity, 106, 1.0); // 0% more accurate
 			}
 			// common
 			if (ItemIsEnabled(Wep_Tomislav)) {
@@ -3219,7 +3219,7 @@ public void ApplyRevertsToItem(int entity) {
 					TF2Attrib_SetByDefIndex(entity, 676, 0.0); // Taking damage while shield charging reduces remaining charging time
 				}
 				case 1: {
-					RemoveAttribute(remove, entity, 676, 0.0); // Taking damage while shield charging reduces remaining charging time
+					RemoveAttribute(preserved, entity, 676, 0.0); // Taking damage while shield charging reduces remaining charging time
 					TF2Attrib_SetByDefIndex(entity, 2034, 1.0); // Kills while charging refill 100% of your charge meter
 				}
 			}
@@ -3240,7 +3240,7 @@ public void ApplyRevertsToItem(int entity) {
 					TF2Attrib_SetByDefIndex(entity, 739, 0.34); // -66% ÜberCharge rate on Overhealed patients
 				}
 				case 1: {
-					RemoveAttribute(remove, entity, 739, 1.0); // -0% ÜberCharge rate on Overhealed patients
+					RemoveAttribute(preserved, entity, 739, 1.0); // -0% ÜberCharge rate on Overhealed patients
 				}
 			}
 			// common
@@ -3249,19 +3249,19 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 173: { if (ItemIsEnabled(Wep_VitaSaw)) {
-			RemoveAttribute(remove, entity, 811, 0.0); // ubercharge preserved on spawn max
+			RemoveAttribute(preserved, entity, 811, 0.0); // ubercharge preserved on spawn max
 			TF2Attrib_SetByDefIndex(entity, 188, 20.0); // preserve ubercharge (doesn't work)
 		}}
 		case 310: { if (ItemIsEnabled(Wep_WarriorSpirit)) {
-			RemoveAttribute(remove, entity, 128, 0.0); // When weapon is active:
-			RemoveAttribute(remove, entity, 180, 0.0); // +0 health restored on kill
-			RemoveAttribute(remove, entity, 412, 1.0); // 0% damage vulnerability on wearer
+			RemoveAttribute(preserved, entity, 128, 0.0); // When weapon is active:
+			RemoveAttribute(preserved, entity, 180, 0.0); // +0 health restored on kill
+			RemoveAttribute(preserved, entity, 412, 1.0); // 0% damage vulnerability on wearer
 			TF2Attrib_SetByDefIndex(entity, 110, 10.0); // On Hit: Gain up to +10 health
 			TF2Attrib_SetByDefIndex(entity, 125, -20.0); // -20 max health on wearer
 		}}
 		case 357: { if (ItemIsEnabled(Wep_Zatoichi)) {
-			RemoveAttribute(remove, entity, 15, 1.0); // crit mod disabled
-			RemoveAttribute(remove, entity, 781, 0.0); // is a sword
+			RemoveAttribute(preserved, entity, 15, 1.0); // crit mod disabled
+			RemoveAttribute(preserved, entity, 781, 0.0); // is a sword
 			TF2Attrib_SetByDefIndex(entity, 220, 100.0); // restore health on kill
 			TF2Attrib_SetByDefIndex(entity, 226, -1.0); // honorbound
 		}}
@@ -3272,7 +3272,7 @@ public void ApplyRevertsToItem(int entity) {
 		ItemIsEnabled(Feat_Sword) &&
 		TF2Attrib_HookValueInt(0, "is_a_sword", entity)
 	) {
-		RemoveAttribute(remove, entity, 781, 0.0); // is a sword
+		RemoveAttribute(preserved, entity, 781, 0.0); // is a sword
 
 		if (!StrEqual(class, "tf_weapon_sword")) {
 			TF2Attrib_SetByDefIndex(entity, 264, 1.50); // melee range multiplier
@@ -3280,7 +3280,7 @@ public void ApplyRevertsToItem(int entity) {
 	}
 
 	// Make only the attributes we want visible
-	if (remove) {
+	if (preserved) {
 		SetEntProp(entity, Prop_Send, "m_bOnlyIterateItemViewAttributes", 1);
 	}
 
