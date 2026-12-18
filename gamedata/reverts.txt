@@ -988,7 +988,7 @@
 					}
 					"pAttacker"
 					{
-						"type"	"int"
+						"type"	"cbaseentity"
 					}
 				}
 			}
@@ -1010,7 +1010,7 @@
 					}
 					"pProvider"
 					{
-						"type"	"int"
+						"type"	"cbaseentity"
 					}
 				}
 			}
@@ -1103,11 +1103,11 @@
 				{
 					"pVictimBaseEntity"
 					{
-						"type"	"int"
+						"type"	"cbaseentity"
 					}
 					"pAttacker"
 					{
-						"type"	"int"
+						"type"	"cbaseentity"
 					}
 					"info"
 					{

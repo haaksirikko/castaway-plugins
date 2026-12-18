@@ -6891,7 +6891,7 @@ MRESReturn DHookCallback_CTFPlayerShared_StunPlayer_Pre(Address pThis, DHookPara
 	float stun_dur = parameters.Get(1);
 	float stun_amt = parameters.Get(2);
 	int stun_fls = parameters.Get(3);
-	int attacker = GetEntityFromAddress(parameters.Get(4));
+	int attacker = parameters.IsNull(4) ? -1 : parameters.Get(4);
 	int inflictor = -1;
 	char class[64];
 	bool override = false;
@@ -7054,7 +7054,7 @@ MRESReturn DHookCallback_CTFPlayerShared_AddCond_Pre(Address pThis, DHookParam p
 	) {
 		TFCond cond = parameters.Get(1);
 		float duration = parameters.Get(2);
-		int provider = GetEntityFromAddress(parameters.Get(3));
+		int provider = parameters.IsNull(3) ? -1 : parameters.Get(3);
 
 		Action action = OnAddCondition(client, cond, duration, provider);
 		if (action == Plugin_Changed) {
@@ -7488,8 +7488,8 @@ MRESReturn DHookCallback_CTFPipebombLauncher_CanAttack_Pre(int entity, DHookRetu
 
 MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHookParam parameters) {
 	char class[64];
-	int victim = GetEntityFromAddress(parameters.Get(1));
-	int attacker = GetEntityFromAddress(parameters.Get(2));
+	int victim = parameters.IsNull(1) ? -1 : parameters.Get(1);
+	int attacker = parameters.IsNull(2) ? -1 : parameters.Get(2);
 	Address info = parameters.Get(3);
 	if (
 		victim >= 1 && victim <= MaxClients &&
@@ -7593,8 +7593,8 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 
 MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Post(int entity, DHookParam parameters) {
 	char class[64];
-	int victim = GetEntityFromAddress(parameters.Get(1));
-	int attacker = GetEntityFromAddress(parameters.Get(2));
+	int victim = parameters.IsNull(1) ? -1 : parameters.Get(1);
+	int attacker = parameters.IsNull(2) ? -1 : parameters.Get(2);
 	if (
 		victim >= 1 && victim <= MaxClients &&
 		attacker >= 1 && attacker <= MaxClients
