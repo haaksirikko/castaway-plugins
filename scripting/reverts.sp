@@ -7575,8 +7575,10 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 			GetItemVariant(Wep_PocketPistol) == 2 &&
 			StrEqual(class, "tf_weapon_handgun_scout_secondary")
 		) {
-			// Pre-JI Pocket Pistol scales with damage without the minimum of 3.
-			target_attrib = RoundToFloor(float(heal_attrib) * scale);
+			// Pre-JI Pocket Pistol healed a flat +5 per hit: m_flBaseDamage was
+			// never populated for hitscan weapons, so the native damage scale was
+			// always 1.0. The Dec 2017 fix made it scale.
+			target_attrib = heal_attrib;
 		}
 		else {
 			target_attrib = native_attrib;
