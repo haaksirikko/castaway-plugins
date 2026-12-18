@@ -3800,15 +3800,13 @@ Action Event_OnObjectDestroyed(Event event, const char[] name, bool dontBroadcas
 	return Plugin_Continue;
 }
 
-// Native fires player_healed for Mad Milk before adding Concheror healing.
-// Adjust it by the same delta used for TakeHealth; keep the frame active for
-// the later player_healonhit event.
 Action Event_OnPlayerHealed(Event event, const char[] name, bool dontBroadcast) {
 	int patient = GetClientOfUserId(event.GetInt("patient"));
 	if (
 		patient >= 1 && patient <= MaxClients &&
 		players[patient].healonhit_frame == GetGameTickCount()
 	) {
+		// Apply heal-on-hit delta
 		int amount = event.GetInt("amount");
 		amount += players[patient].healonhit_delta;
 		event.SetInt("amount", amount);
@@ -3817,8 +3815,6 @@ Action Event_OnPlayerHealed(Event event, const char[] name, bool dontBroadcast) 
 	return Plugin_Continue;
 }
 
-// Adjust the on-hit heal event and clear the active correction frame.
-// A corrected amount of zero should not fire an event (pre-JI skipped it).
 Action Event_OnPlayerHealOnHit(Event event, const char[] name, bool dontBroadcast) {
 	int attacker = event.GetInt("entindex");
 	if (
@@ -3827,6 +3823,7 @@ Action Event_OnPlayerHealOnHit(Event event, const char[] name, bool dontBroadcas
 	) {
 		players[attacker].healonhit_frame = 0;
 
+		// Apply heal-on-hit delta
 		int amount = event.GetInt("amount");
 		amount += players[attacker].healonhit_delta;
 		if (amount) {
@@ -3834,6 +3831,7 @@ Action Event_OnPlayerHealOnHit(Event event, const char[] name, bool dontBroadcas
 			return Plugin_Changed;
 		}
 		else {
+			// skip zero heal
 			return Plugin_Handled;
 		}
 	}
@@ -7446,7 +7444,7 @@ MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn return
 	float heal;
 	int flags;
 	if (IsClientInGame(client)) {
-		// Correct for any heal-on-hit reverts
+		// Apply heal-on-hit delta
 		if (players[client].healonhit_frame == GetGameTickCount()) {
 			heal = parameters.Get(1);
 			heal += float(players[client].healonhit_delta);
@@ -7548,7 +7546,8 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 
 		int heal_attrib = TF2Attrib_HookValueInt(0, "add_onhit_addhealth", entity);
 
-		// Calculate native heal components except the Concheror
+		// Calculate native heal components except the Concheror.
+		// The calculated delta makes the Concheror's component irrelevant.
 		float scale = (base_damage > 0) ? clamp(damage / base_damage, 0.0, 1.0) : 0.0;
 		int native_attrib = heal_attrib ? intMax(3, RoundToFloor(float(heal_attrib) * scale)) : 0;
 		int native_milk = TF2_IsPlayerInCondition(victim, TFCond_Milked) ? RoundToFloor(damage * 0.6) : 0;
@@ -7560,7 +7559,7 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 		bool native_skips_heal = victim_disguised && GetDisguiseTeam(victim) != GetClientTeam(victim);
 		bool blutsauger_revert = ItemIsEnabled(Wep_Blutsauger) && StrEqual(class, "tf_weapon_syringegun_medic");
 
-		int target_attrib;
+		int target_attrib = native_attrib;
 		if (
 			blutsauger_revert ||
 			!victim_disguised &&
@@ -7580,9 +7579,7 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 			// always 1.0. The Dec 2017 fix made it scale.
 			target_attrib = heal_attrib;
 		}
-		else {
-			target_attrib = native_attrib;
-		}
+
 		// Mad Milk revert restores the heal to 75%.
 		int target_milk = (ItemIsEnabled(Wep_MadMilk) && native_milk) ? RoundToFloor(damage * 0.75) : native_milk;
 		int target_heal_amount = target_attrib + target_milk;
