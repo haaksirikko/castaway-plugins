@@ -187,6 +187,13 @@
 				"linux"		"@_ZNK24CTFProjectile_EnergyRing15ShouldPenetrateEv"
 				"windows"	"\x55\x8B\xEC\x8B\x89\x2A\x2A\x2A\x2A\x83\xEC\x1C"
 			}
+			// "add_onhit_addammo"
+			"CTFWeaponBase::ApplyOnHitAttributes"
+			{
+				"library"	"server"
+				"linux"		"@_ZN13CTFWeaponBase20ApplyOnHitAttributesEP11CBaseEntityP9CTFPlayerRK15CTakeDamageInfo"
+				"windows"	"\x55\x8B\xEC\x81\xEC\x30\x01\x00\x00\x53\x56\x57\x8B\x7D\x2A\x8B\xF1"
+			}
 		}
 
 		"Offsets"
@@ -359,6 +366,11 @@
 			{
 				"windows"	"48"
 				"linux"		"48"
+			}
+			"CTakeDamageInfo.m_flBaseDamage"
+			{
+				"windows"	"56"
+				"linux"		"56"
 			}
 			"CTakeDamageInfo.m_bitsDamageType"
 			{
@@ -1122,6 +1134,28 @@
 				"callconv"	"thiscall"
 				"this"		"entity"
 				"return"	"bool"
+			}
+			"CTFWeaponBase::ApplyOnHitAttributes"
+			{
+				"signature"	"CTFWeaponBase::ApplyOnHitAttributes"
+				"callconv"	"thiscall"
+				"this"		"entity"
+				"return"	"void"
+				"arguments"
+				{
+					"pVictimBaseEntity"
+					{
+						"type"	"cbaseentity"
+					}
+					"pAttacker"
+					{
+						"type"	"cbaseentity"
+					}
+					"info"
+					{
+						"type"	"int"
+					}
+				}
 			}
 		}
 	}

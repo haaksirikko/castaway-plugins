@@ -4,12 +4,6 @@
 	{
 		"Signatures"
 		{
-			"CTFWeaponBase::ApplyOnHitAttributes"
-			{
-				"library"   "server"
-				"linux"     "@_ZN13CTFWeaponBase20ApplyOnHitAttributesEP11CBaseEntityP9CTFPlayerRK15CTakeDamageInfo"
-				"windows"   "\x55\x8B\xEC\x81\xEC\x30\x01\x00\x00\x53\x56\x57\x8B\x7D\x2A\x8B\xF1"
-			}
 			"CTFProjectile_BallOfFire::Burn"
 			{
 				"library" "server"
@@ -71,11 +65,6 @@
 		}
 		"Offsets"
 		{
-			"MadMilk_PatchOffset"
-			{
-				"linux"		"4"
-				"windows"	"2"
-			}
 			"SteakBoost_PatchOffset"
 			{
 				"linux"		"4"
@@ -105,27 +94,6 @@
 		}
 		"MemPatches"
 		{
-			// ╔══════════════════════════════════════════════╗
-			// ║                    Scout                     ║
-			// ╚══════════════════════════════════════════════╝
-
-			"CTFWeaponBase::ApplyOnHitAttributes_Milk_HealAmount"
-			{
-				"signature"		"CTFWeaponBase::ApplyOnHitAttributes"
-				"linux"
-				{
-					"offset"	"5414"
-					"verify"	"\xF3\x0F\x10\x86\x2A\x2A\x2A\x2A" // movss xmm0, [esi-XXXXXXXX] (0.6f, PIC-relative)
-					"patch"		"\xF3\x0F\x10\x05\x00\x00\x00\x00" // movss xmm0, [0] (retrieve from plugin)
-				}
-				"windows"
-				{
-					"offset"    "1047"
-					"verify"    "\xDC\x0D\x2A\x2A\x2A\x2A" // fmul qword ptr ds:[flt_1079DE10] (0.6, x87 double constant)
-					"patch"     "\xD8\x0D\x00\x00\x00\x00" // fmul dword ptr [0] (retrieve from plugin)
-				}
-			}
-
 			// ╔══════════════════════════════════════════════╗
 			// ║                    Pyro                      ║
 			// ╚══════════════════════════════════════════════╝

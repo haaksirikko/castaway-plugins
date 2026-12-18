@@ -286,6 +286,9 @@ enum struct Player {
 	int minisentry_hit_frame;
 	int dalokohs_frame;
 	bool fan_jump_used;
+	int healonhit_frame;
+	int healonhit_delta;
+	int healonhit_amount;
 }
 
 enum struct Entity {
@@ -313,6 +316,7 @@ ConVar cvar_ref_sv_proj_stunball_damage;
 ConVar cvar_ref_tf_airblast_cray;
 ConVar cvar_ref_tf_damage_range;
 ConVar cvar_ref_tf_damageforcescale_other;
+ConVar cvar_ref_tf_dev_health_on_damage_recover_percentage;
 ConVar cvar_ref_tf_double_donk_window;
 ConVar cvar_ref_tf_dropped_weapon_lifetime;
 ConVar cvar_ref_tf_feign_death_activate_damage_scale;
@@ -390,6 +394,7 @@ DynamicDetour dhook_CTFPlayer_ApplyPunchImpulseX;
 DynamicDetour dhook_CTFPlayer_ApplyPushFromDamage;
 DynamicDetour dhook_CTFPlayer_ApplyAbsVelocityImpulse;
 DynamicDetour dhook_CTFProjectile_EnergyRing_ShouldPenetrate;
+DynamicDetour dhook_CTFWeaponBase_ApplyOnHitAttributes;
 
 #if defined MEMORY_PATCHES
 bool g_bPatchesAvailable;
@@ -400,10 +405,6 @@ MemoryPatch patch_RevertFlamethrowers_Density_DmgScale;
 MemoryPatch patch_RevertFlamethrowers_Density_OnCollide;
 
 MemoryPatch patch_RevertIronBomber_PipeHitbox;
-
-float g_flMadMilkHealTarget = 0.75;
-MemoryPatch patch_RevertMadMilk_ChgFloatAddr;
-Address MadMilk_PatchOffset;
 
 float g_flWranglerSpreadTarget = 0.01745;
 MemoryPatch patch_RevertWranglerSpreadCone_X; // windows
@@ -446,6 +447,7 @@ int CWeaponMedigun_m_flEndResistCharge;
 int CTFPlayer_m_flTauntNextStartTime;
 Address CTakeDamageInfo_m_hWeapon;
 Address CTakeDamageInfo_m_flDamage;
+Address CTakeDamageInfo_m_flBaseDamage;
 Address CTakeDamageInfo_m_bitsDamageType;
 Address CTakeDamageInfo_m_iDamageCustom;
 
@@ -548,9 +550,7 @@ enum
 	Wep_LibertyLauncher,
 	Wep_LochLoad,
 	Wep_LooseCannon,
-#if defined MEMORY_PATCHES
 	Wep_MadMilk,
-#endif
 	Wep_MarketGardener,
 	Wep_Natascha,
 	Wep_PanicAttack,
@@ -807,9 +807,7 @@ public void OnPluginStart() {
 	ItemVariant(Wep_LochLoad, "LochLoad_2013");
 	ItemDefine("cannon", "Cannon_PreTB", CLASSFLAG_DEMOMAN, Wep_LooseCannon);
 	ItemVariant(Wep_LooseCannon, "Cannon_Pre2013");
-#if defined MEMORY_PATCHES
-	if (g_bPatchesAvailable) ItemDefine("madmilk", "MadMilk_Release", CLASSFLAG_SCOUT | ITEMFLAG_MEMPATCH, Wep_MadMilk);
-#endif
+	ItemDefine("madmilk", "MadMilk_Release", CLASSFLAG_SCOUT, Wep_MadMilk);
 	ItemDefine("gardener", "Gardener_PreTB", CLASSFLAG_SOLDIER, Wep_MarketGardener);
 	ItemDefine("natascha", "Natascha_PreMYM", CLASSFLAG_HEAVY, Wep_Natascha);
 	ItemVariant(Wep_Natascha, "Natascha_PreGM");
@@ -902,6 +900,7 @@ public void OnPluginStart() {
 	cvar_ref_tf_airblast_cray = FindConVar("tf_airblast_cray");
 	cvar_ref_tf_damage_range = FindConVar("tf_damage_range");
 	cvar_ref_tf_damageforcescale_other = FindConVar("tf_damageforcescale_other");
+	cvar_ref_tf_dev_health_on_damage_recover_percentage = FindConVar("tf_dev_health_on_damage_recover_percentage");
 	cvar_ref_tf_double_donk_window = FindConVar("tf_double_donk_window");
 	cvar_ref_tf_dropped_weapon_lifetime = FindConVar("tf_dropped_weapon_lifetime");
 	cvar_ref_tf_feign_death_activate_damage_scale = FindConVar("tf_feign_death_activate_damage_scale");
@@ -935,6 +934,8 @@ public void OnPluginStart() {
 	HookEvent("player_death", Event_OnPlayerDeath, EventHookMode_Pre);
 	HookEvent("post_inventory_application", Event_OnPostInventoryApplication, EventHookMode_Post);
 	HookEvent("object_destroyed", Event_OnObjectDestroyed, EventHookMode_Post);
+	HookEvent("player_healed", Event_OnPlayerHealed, EventHookMode_Pre);
+	HookEvent("player_healonhit", Event_OnPlayerHealOnHit, EventHookMode_Pre);
 
 	AddNormalSoundHook(OnSoundNormal);
 
@@ -1028,6 +1029,7 @@ public void OnPluginStart() {
 		dhook_CTFPlayer_ApplyPushFromDamage = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyPushFromDamage");
 		dhook_CTFPlayer_ApplyAbsVelocityImpulse = DynamicDetour.FromConf(conf, "CTFPlayer::ApplyAbsVelocityImpulse");
 		dhook_CTFProjectile_EnergyRing_ShouldPenetrate = DynamicDetour.FromConf(conf, "CTFProjectile_EnergyRing::ShouldPenetrate");
+		dhook_CTFWeaponBase_ApplyOnHitAttributes = DynamicDetour.FromConf(conf, "CTFWeaponBase::ApplyOnHitAttributes");
 
 		// load these from sm gamedata, the reverts gamedata holds the function definitions
 		GameData smconf = new GameData("sm-tf2.games");
@@ -1042,12 +1044,14 @@ public void OnPluginStart() {
 		CTFPlayer_m_flTauntNextStartTime = GameConfGetOffset(conf, "CTFPlayer.m_flTauntNextStartTime");
 		CTakeDamageInfo_m_hWeapon = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_hWeapon"));
 		CTakeDamageInfo_m_flDamage = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_flDamage"));
+		CTakeDamageInfo_m_flBaseDamage = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_flBaseDamage"));
 		CTakeDamageInfo_m_bitsDamageType = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_bitsDamageType"));
 		CTakeDamageInfo_m_iDamageCustom = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_iDamageCustom"));
 
 		VALIDATE_OFFSET(CTFPlayer_m_flTauntNextStartTime);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_hWeapon);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_flDamage);
+		VALIDATE_OFFSET(CTakeDamageInfo_m_flBaseDamage);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_bitsDamageType);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_iDamageCustom);
 
@@ -1067,7 +1071,6 @@ public void OnPluginStart() {
 			patch_RevertDragonsFury_CenterHitForBonusDmg = MemoryPatch.CreateFromConf(conf, "CTFProjectile_BallOfFire::Burn_SkipCenterHitRequirement");
 			patch_RevertFlamethrowers_Density_DmgScale = MemoryPatch.CreateFromConf(conf, "CTFFlameManager::GetFlameDamageScale_SkipDensityClampingFlameDamage");
 			patch_RevertFlamethrowers_Density_OnCollide = MemoryPatch.CreateFromConf(conf, "CTFFlameManager::OnCollide_SkipDensityClampingFlameDamage");
-			patch_RevertMadMilk_ChgFloatAddr = MemoryPatch.CreateFromConf(conf, "CTFWeaponBase::ApplyOnHitAttributes_Milk_HealAmount");
 			patch_RevertIronBomber_PipeHitbox = MemoryPatch.CreateFromConf(conf, "CTFWeaponBaseGun::FirePipeBomb_IronBomberHitboxRevert");
 			if (operatingSystem == WINDOWS) {
 				patch_RevertWranglerSpreadCone_X = MemoryPatch.CreateFromConf(conf, "CObjectSentrygun::Fire_2DegreeConeX");
@@ -1083,11 +1086,9 @@ public void OnPluginStart() {
 			dhook_CTFDroppedWeapon_Create = DynamicDetour.FromConf(conf, "CTFDroppedWeapon::Create");
 			dhook_CTFAmmoPack_MakeHolidayPack = DynamicDetour.FromConf(conf, "CTFAmmoPack::MakeHolidayPack");
 
-			MadMilk_PatchOffset = view_as<Address>(conf.GetOffset("MadMilk_PatchOffset"));
 			SteakCap_PatchOffset = view_as<Address>(conf.GetOffset("SteakCap_PatchOffset"));
 			SteakBoost_PatchOffset = view_as<Address>(conf.GetOffset("SteakBoost_PatchOffset"));
 
-			VALIDATE_OFFSET(MadMilk_PatchOffset);
 			VALIDATE_OFFSET(SteakCap_PatchOffset);
 			VALIDATE_OFFSET(SteakBoost_PatchOffset);
 
@@ -1199,13 +1200,13 @@ public void OnPluginStart() {
 	VALIDATE_HANDLE(dhook_CTFPlayer_ApplyPushFromDamage);
 	VALIDATE_HANDLE(dhook_CTFPlayer_ApplyAbsVelocityImpulse);
 	VALIDATE_HANDLE(dhook_CTFProjectile_EnergyRing_ShouldPenetrate);
+	VALIDATE_HANDLE(dhook_CTFWeaponBase_ApplyOnHitAttributes);
 
 #if defined MEMORY_PATCHES
 	if (g_bPatchesAvailable) {
 		VALIDATE_PATCH(patch_RevertDragonsFury_CenterHitForBonusDmg);
 		VALIDATE_PATCH(patch_RevertFlamethrowers_Density_DmgScale);
 		VALIDATE_PATCH(patch_RevertFlamethrowers_Density_OnCollide);
-		VALIDATE_PATCH(patch_RevertMadMilk_ChgFloatAddr);
 		VALIDATE_PATCH(patch_RevertIronBomber_PipeHitbox);
 		if (operatingSystem == WINDOWS) {
 			VALIDATE_PATCH(patch_RevertWranglerSpreadCone_X);
@@ -1251,6 +1252,8 @@ public void OnPluginStart() {
 	dhook_CTFPlayer_ApplyPushFromDamage.Enable(Hook_Pre, DHookCallback_CTFPlayer_ApplyPushFromDamage_Pre);
 	dhook_CTFPlayer_ApplyAbsVelocityImpulse.Enable(Hook_Pre, DHookCallback_CTFPlayer_ApplyAbsVelocityImpulse_Pre);
 	dhook_CTFProjectile_EnergyRing_ShouldPenetrate.Enable(Hook_Pre, DHookCallback_CTFProjectile_EnergyRing_ShouldPenetrate_Pre);
+	dhook_CTFWeaponBase_ApplyOnHitAttributes.Enable(Hook_Pre, DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre);
+	dhook_CTFWeaponBase_ApplyOnHitAttributes.Enable(Hook_Post, DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Post);
 
 #if defined MEMORY_PATCHES
 	if (g_bPatchesAvailable) {
@@ -1334,7 +1337,6 @@ public void OnConfigsExecuted() {
 	if (g_bPatchesAvailable) {
 		ToggleMemoryPatchReverts(ItemIsEnabled(Wep_DragonFury), Wep_DragonFury);
 		ToggleMemoryPatchReverts(ItemIsEnabled(Feat_Flamethrower), Feat_Flamethrower);
-		ToggleMemoryPatchReverts(ItemIsEnabled(Wep_MadMilk), Wep_MadMilk);
 		ToggleMemoryPatchReverts(ItemIsEnabled(Wep_IronBomber), Wep_IronBomber);
 		ToggleMemoryPatchReverts(ItemIsEnabled(Wep_Wrangler), Wep_Wrangler);
 		ToggleMemoryPatchReverts(ItemIsEnabled(Wep_BuffaloSteak), Wep_BuffaloSteak);
@@ -1399,15 +1401,6 @@ void ToggleMemoryPatchReverts(bool enable, int wep_enum) {
 			} else {
 				patch_RevertFlamethrowers_Density_DmgScale.Disable();
 				patch_RevertFlamethrowers_Density_OnCollide.Disable();
-			}
-		}
-		case Wep_MadMilk: {
-			if (enable) {
-				if (patch_RevertMadMilk_ChgFloatAddr.Enable()) {
-					StoreToAddress(patch_RevertMadMilk_ChgFloatAddr.Address + MadMilk_PatchOffset, GetAddressOfCell(g_flMadMilkHealTarget), NumberType_Int32);
-				}
-			} else {
-				patch_RevertMadMilk_ChgFloatAddr.Disable();
 			}
 		}
 		case Wep_IronBomber: {
@@ -2105,6 +2098,9 @@ public void OnClientConnected(int client) {
 	//players[client].respawn = 0;
 	players[client].received_help_notice = false;
 	players[client].medic_amputator_current_uber = -1.0;
+	players[client].healonhit_frame = 0;
+	players[client].healonhit_delta = 0;
+	players[client].healonhit_amount = 0;
 
 	for (int i = 0; i < NUM_ITEMS; i++) {
 		prev_player_weapons[client][i] = false;
@@ -2850,11 +2846,9 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 681, 0.00); // grenade no spin
 			}
 		}
-#if defined MEMORY_PATCHES
 		case 222, 1121: { if (ItemIsEnabled(Wep_MadMilk)) {
-			TF2Attrib_SetByDefIndex(entity, 784, 1.0); // extinguish_reduces_cooldown
+			TF2Attrib_SetByDefIndex(entity, 784, 1.0); // extinguish reduces cooldown
 		}}
-#endif
 		case 41: { switch (GetItemVariant(Wep_Natascha)) {
 			case 1: {
 				TF2Attrib_SetByDefIndex(entity, 76, 1.50); // +50% max primary ammo on wearer
@@ -3233,14 +3227,14 @@ void ApplyRevertsToItem_PostFrame(int ref) {
 
 // game events
 
-public Action Event_OnPlayerSpawn(Event event, const char[] name, bool dontBroadcast) {
+Action Event_OnPlayerSpawn(Event event, const char[] name, bool dontBroadcast) {
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
 	players[client].weapon_switch_time = GetGameTime();
 
 	return Plugin_Continue;
 }
 
-public Action Event_OnPlayerDeath(Event event, const char[] name, bool dontBroadcast) {
+Action Event_OnPlayerDeath(Event event, const char[] name, bool dontBroadcast) {
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
 
 	// 1 second sentry disable if wrangler shield active and engineer dies.
@@ -3268,7 +3262,7 @@ public Action Event_OnPlayerDeath(Event event, const char[] name, bool dontBroad
 	return Plugin_Continue;
 }
 
-public Action Event_OnPostInventoryApplication(Event event, const char[] name, bool dontBroadcast) {
+Action Event_OnPostInventoryApplication(Event event, const char[] name, bool dontBroadcast) {
 	int userid = GetEventInt(event, "userid");
 	int client = GetClientOfUserId(userid);
 
@@ -3291,7 +3285,7 @@ public Action Event_OnPostInventoryApplication(Event event, const char[] name, b
 	return Plugin_Continue;
 }
 
-public Action Timer_CacheWeapons(Handle timer, any data) {
+Action Timer_CacheWeapons(Handle timer, any data) {
 	int client = GetClientOfUserId(data);
 	if (
 		client >= 1 && client <= MaxClients &&
@@ -3429,9 +3423,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 					case 329: player_weapons[client][Wep_Jag] = true;
 					case 414: player_weapons[client][Wep_LibertyLauncher] = true;
 					case 308: player_weapons[client][Wep_LochLoad] = true;
-#if defined MEMORY_PATCHES
 					case 222, 1121: player_weapons[client][Wep_MadMilk] = true;
-#endif
 					case 41: player_weapons[client][Wep_Natascha] = true;
 					case 1153: player_weapons[client][Wep_PanicAttack] = true;
 					case 594: player_weapons[client][Wep_Phlogistinator] = true;
@@ -3830,7 +3822,7 @@ void CacheWeapons(int client, bool spawn_event = false) {
 	}
 }
 
-public Action Event_OnObjectDestroyed(Event event, const char[] name, bool dontBroadcast) {
+Action Event_OnObjectDestroyed(Event event, const char[] name, bool dontBroadcast) {
 	if (
 		ItemIsEnabled(Feat_Sentry) &&
 		event.GetInt("objecttype") == view_as<int>(TFObject_Sapper)
@@ -3842,6 +3834,44 @@ public Action Event_OnObjectDestroyed(Event event, const char[] name, bool dontB
 			if (building > 0) {
 				SetEntProp(building, Prop_Send, "m_bPlasmaDisable", 0);
 			}
+		}
+	}
+	return Plugin_Continue;
+}
+
+Action Event_OnPlayerHealed(Event event, const char[] name, bool dontBroadcast) {
+	int patient = GetClientOfUserId(event.GetInt("patient"));
+	if (
+		patient >= 1 && patient <= MaxClients &&
+		players[patient].healonhit_frame == GetGameTickCount()
+	) {
+		// Apply heal-on-hit delta
+		int amount = event.GetInt("amount");
+		amount += players[patient].healonhit_delta;
+		event.SetInt("amount", amount);
+		return Plugin_Changed;
+	}
+	return Plugin_Continue;
+}
+
+Action Event_OnPlayerHealOnHit(Event event, const char[] name, bool dontBroadcast) {
+	int attacker = event.GetInt("entindex");
+	if (
+		attacker >= 1 && attacker <= MaxClients &&
+		players[attacker].healonhit_frame == GetGameTickCount()
+	) {
+		players[attacker].healonhit_frame = 0;
+
+		// Apply heal-on-hit delta
+		int amount = event.GetInt("amount");
+		amount += players[attacker].healonhit_delta;
+		if (amount) {
+			event.SetInt("amount", amount);
+			return Plugin_Changed;
+		}
+		else {
+			// skip zero heal
+			return Plugin_Handled;
 		}
 	}
 	return Plugin_Continue;
@@ -4425,38 +4455,6 @@ Action SDKHookCB_OnTakeDamage(
 			}
 
 			{
-				// full attrib heal on hit
-				if (
-					attacker != victim &&
-					!AreEntitiesOnSameTeam(attacker, victim) &&
-					!PlayerIsUbered(victim) &&
-					(
-						ItemIsEnabled(Wep_Blutsauger) && StrEqual(class, "tf_weapon_syringegun_medic") ||
-						!TF2_IsPlayerInCondition(victim, TFCond_Disguised) &&
-						(
-							ItemIsEnabled(Wep_BlackBox) && StrEqual(class, "tf_weapon_rocketlauncher") ||
-							GetItemVariant(Wep_PocketPistol) == 2 && StrEqual(class, "tf_weapon_handgun_scout_secondary")
-						)
-					)
-				) {
-					int heal = TF2Attrib_HookValueInt(0, "add_onhit_addhealth", weapon);
-					if (heal) {
-						// "selfdmg on hit for rapidfire", unused attribute, is removed in OnTakeDamagePost
-						TF2Attrib_SetByDefIndex(weapon, 98, -float(heal));
-
-						// Show that attacker got healed.
-						Event event = CreateEvent("player_healonhit", true);
-						event.SetInt("amount", heal);
-						event.SetInt("entindex", attacker);
-						event.Fire();
-
-						// Add health.
-						TF2Util_TakeHealth(attacker, float(heal));
-					}
-				}
-			}
-
-			{
 				// shield bash
 				if (
 					damage_custom == TF_CUSTOM_CHARGE_IMPACT &&
@@ -4944,14 +4942,6 @@ void SDKHookCB_OnTakeDamagePost(
 			) {
 				// Restore sleeper attrib
 				TF2Attrib_SetByDefIndex(weapon, 175, 8.0);
-			}
-
-			// remove "selfdmg on hit for rapidfire"
-			if (
-				TF2Attrib_GetByDefIndex(weapon, 98) != Address_Null &&
-				TF2Attrib_HookValueInt(0, "add_onhit_addhealth", weapon) == 0
-			) {
-				TF2Attrib_RemoveByDefIndex(weapon, 98);
 			}
 		}
 
@@ -7536,6 +7526,14 @@ MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn return
 	float heal;
 	int flags;
 	if (IsClientInGame(client)) {
+		// Apply heal-on-hit delta
+		if (players[client].healonhit_frame == GetGameTickCount()) {
+			heal = parameters.Get(1);
+			heal += float(players[client].healonhit_delta);
+			parameters.Set(1, heal);
+			return MRES_ChangedHandled;
+		}
+		// Dalokohs overheals to 400
 		if (
 			ItemIsEnabled(Wep_Dalokohs) &&
 			players[client].dalokohs_frame == GetGameTickCount()
@@ -7548,6 +7546,7 @@ MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn return
 			parameters.Set(2, parameters.Get(2) | TAKEHEALTH_IGNORE_MAXHEALTH);
 			return MRES_ChangedHandled;
 		}
+		// Zatoichi revert does not overheal
 		if (
 			ItemIsEnabled(Wep_Zatoichi) &&
 			players[client].zatoichi_frame == GetGameTickCount()
@@ -7559,6 +7558,7 @@ MRESReturn DHookCallback_CTFPlayer_TakeHealth_Pre(int client, DHookReturn return
 			parameters.Set(2, flags);
 			return MRES_ChangedHandled;
 		}
+		// Powerjack revert overheals
 		if (
 			ItemIsEnabled(Wep_Powerjack) &&
 			players[client].powerjack_frame == GetGameTickCount()
@@ -7741,6 +7741,127 @@ MRESReturn DHookCallback_CTFScatterGun_FireBullet_Pre(int entity, DHookParam par
 	return MRES_Ignored;
 }
 
+MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHookParam parameters) {
+	char class[64];
+	int victim = parameters.IsNull(1) ? -1 : parameters.Get(1);
+	int attacker = parameters.IsNull(2) ? -1 : parameters.Get(2);
+	Address info = parameters.Get(3);
+	if (
+		victim >= 1 && victim <= MaxClients &&
+		attacker >= 1 && attacker <= MaxClients &&
+		info != Address_Null
+	) {
+		float damage = LoadFromAddress(info + CTakeDamageInfo_m_flDamage, NumberType_Int32);
+		float base_damage = LoadFromAddress(info + CTakeDamageInfo_m_flBaseDamage, NumberType_Int32);
+		int damage_type = LoadFromAddress(info + CTakeDamageInfo_m_bitsDamageType, NumberType_Int32);
+
+		if (damage_type & DMG_BURN)
+			return MRES_Ignored;
+
+		int heal_attrib = TF2Attrib_HookValueInt(0, "add_onhit_addhealth", entity);
+
+		// Calculate native heal components except the Concheror.
+		// The calculated delta makes the Concheror's component irrelevant.
+		float scale = (base_damage > 0) ? clamp(damage / base_damage, 0.0, 1.0) : 0.0;
+		int native_attrib = heal_attrib ? intMax(3, RoundToFloor(float(heal_attrib) * scale)) : 0;
+		int native_milk = TF2_IsPlayerInCondition(victim, TFCond_Milked) ? RoundToFloor(damage * 0.6) : 0;
+		int native_heal_amount = native_attrib + native_milk;
+
+		GetEntityClassname(entity, class, sizeof(class));
+		bool victim_disguised = TF2_IsPlayerInCondition(victim, TFCond_Disguised);
+		// Native returns early for spies disguised as the enemy team.
+		bool native_skips_heal = victim_disguised && GetDisguiseTeam(victim) != GetClientTeam(victim);
+		bool blutsauger_revert = ItemIsEnabled(Wep_Blutsauger) && StrEqual(class, "tf_weapon_syringegun_medic");
+
+		int target_attrib = native_attrib;
+		if (
+			blutsauger_revert ||
+			!victim_disguised &&
+			ItemIsEnabled(Wep_BlackBox) &&
+			StrEqual(class, "tf_weapon_rocketlauncher")
+		) {
+			// Blutsauger and Black Box reverted to a flat heal on hit.
+			target_attrib = heal_attrib;
+		}
+		else if(
+			!victim_disguised &&
+			GetItemVariant(Wep_PocketPistol) == 2 &&
+			StrEqual(class, "tf_weapon_handgun_scout_secondary")
+		) {
+			// Pre-JI Pocket Pistol healed a flat +5 per hit: m_flBaseDamage was
+			// never populated for hitscan weapons, so the native damage scale was
+			// always 1.0. The Dec 2017 fix made it scale.
+			target_attrib = heal_attrib;
+		}
+
+		// Mad Milk revert restores the heal to 75%.
+		int target_milk = (ItemIsEnabled(Wep_MadMilk) && native_milk) ? RoundToFloor(damage * 0.75) : native_milk;
+		int target_heal_amount = target_attrib + target_milk;
+
+		if (native_skips_heal) {
+			// Concheror heal is added natively after player_healed and is not part
+			// of the delta; it is only included in the absolute fallback amount.
+			int conch_heal = 0;
+			if (TF2_IsPlayerInCondition(attacker, TFCond_RegenBuffed)) {
+				conch_heal = RoundToFloor(damage * cvar_ref_tf_dev_health_on_damage_recover_percentage.FloatValue);
+			}
+			if (blutsauger_revert && heal_attrib > 0) {
+				players[attacker].healonhit_frame = GetGameTickCount();
+				players[attacker].healonhit_delta = 0;
+				players[attacker].healonhit_amount = target_heal_amount + conch_heal;
+			}
+			return MRES_Ignored;
+		}
+
+		// Store only the correction; native still applies the heal itself.
+		int delta = target_heal_amount - native_heal_amount;
+		if (delta) {
+			players[attacker].healonhit_frame = GetGameTickCount();
+			players[attacker].healonhit_delta = delta;
+		}
+	}
+	return MRES_Ignored;
+}
+
+MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Post(int entity, DHookParam parameters) {
+	char class[64];
+	int victim = parameters.IsNull(1) ? -1 : parameters.Get(1);
+	int attacker = parameters.IsNull(2) ? -1 : parameters.Get(2);
+	if (
+		victim >= 1 && victim <= MaxClients &&
+		attacker >= 1 && attacker <= MaxClients
+	) {
+		players[attacker].healonhit_delta = 0;
+
+		// Apply the fallback heal on Disguised Spies with the Blutsauger
+		if (
+			players[attacker].healonhit_frame == GetGameTickCount() &&
+			ItemIsEnabled(Wep_Blutsauger) &&
+			TF2_IsPlayerInCondition(victim, TFCond_Disguised) &&
+			GetEntityClassname(entity, class, sizeof(class)) &&
+			StrEqual(class, "tf_weapon_syringegun_medic")
+		) {
+			players[attacker].healonhit_frame = 0;
+
+			int amount = players[attacker].healonhit_amount;
+			players[attacker].healonhit_amount = 0;
+
+			TF2Util_TakeHealth(attacker, float(amount));
+
+			Handle event = CreateEvent("player_healonhit", true);
+			SetEventInt(event, "amount", amount);
+			SetEventInt(event, "entindex", attacker);
+			SetEventInt(event, "weapon_def_index", GetEntProp(entity, Prop_Send, "m_iItemDefinitionIndex"));
+			FireEvent(event);
+		}
+		else {
+			players[attacker].healonhit_frame = 0;
+			players[attacker].healonhit_amount = 0;
+		}
+	}
+	return MRES_Ignored;
+}
+
 // stocks
 
 stock bool PlayerIsUbered(int client) {
@@ -7913,6 +8034,16 @@ stock bool AreEntitiesOnSameTeam(int ent1, int ent2) {
 		return false;
 
 	return GetEntProp(ent1, Prop_Send, "m_iTeamNum") == GetEntProp(ent2, Prop_Send, "m_iTeamNum");
+}
+
+stock int GetDisguiseTeam(int client) {
+	if (!IsClientInGame(client))
+		return 0;
+
+	if (TF2_IsPlayerInCondition(client, TFCond_DisguisedAsDispenser)) {
+		return (TF2_GetClientTeam(client) == TFTeam_Red) ? view_as<int>(TFTeam_Blue) : view_as<int>(TFTeam_Red);
+	}
+	return GetEntProp(client, Prop_Send, "m_nDisguiseTeam");
 }
 
 stock bool IsSpyDisguisedAsFriendly(int client, int spy) {
