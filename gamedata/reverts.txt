@@ -1103,11 +1103,11 @@
 				{
 					"pVictimBaseEntity"
 					{
-						"type"	"cbaseentity"
+						"type"	"int"
 					}
 					"pAttacker"
 					{
-						"type"	"cbaseentity"
+						"type"	"int"
 					}
 					"info"
 					{

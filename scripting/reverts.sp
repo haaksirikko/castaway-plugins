@@ -7488,8 +7488,8 @@ MRESReturn DHookCallback_CTFPipebombLauncher_CanAttack_Pre(int entity, DHookRetu
 
 MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHookParam parameters) {
 	char class[64];
-	int victim = parameters.Get(1);
-	int attacker = parameters.Get(2);
+	int victim = GetEntityFromAddress(parameters.Get(1));
+	int attacker = GetEntityFromAddress(parameters.Get(2));
 	Address info = parameters.Get(3);
 	if (
 		victim >= 1 && victim <= MaxClients &&
@@ -7514,8 +7514,6 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 
 		GetEntityClassname(entity, class, sizeof(class));
 		bool victim_disguised = TF2_IsPlayerInCondition(victim, TFCond_Disguised);
-		// Native returns early for spies disguised as the enemy team.
-		bool native_skips_heal = victim_disguised && GetDisguiseTeam(victim) != GetClientTeam(victim);
 		bool blutsauger_revert = ItemIsEnabled(Wep_Blutsauger) && StrEqual(class, "tf_weapon_syringegun_medic");
 
 		int target_attrib = native_attrib;
@@ -7543,7 +7541,11 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 		int target_milk = (ItemIsEnabled(Wep_MadMilk) && native_milk) ? RoundToFloor(damage * 0.75) : native_milk;
 		int target_heal_amount = target_attrib + target_milk;
 
-		if (native_skips_heal) {
+		// Native returns early for spies disguised as the enemy team.
+		if (
+			victim_disguised &&
+			GetDisguiseTeam(victim) != GetClientTeam(victim)
+		) {
 			// Concheror heal is added natively after player_healed and is not part
 			// of the delta; it is only included in the absolute fallback amount.
 			int conch_heal = 0;
@@ -7591,15 +7593,15 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 
 MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Post(int entity, DHookParam parameters) {
 	char class[64];
-	int victim = parameters.Get(1);
-	int attacker = parameters.Get(2);
+	int victim = GetEntityFromAddress(parameters.Get(1));
+	int attacker = GetEntityFromAddress(parameters.Get(2));
 	if (
 		victim >= 1 && victim <= MaxClients &&
 		attacker >= 1 && attacker <= MaxClients
 	) {
 		players[attacker].healonhit_delta = 0;
 
-		// Apply the fallback heal on Disguised Spies with the Blutsauger
+		// Apply the fallback heal on disguised Spies with the Blutsauger
 		if (
 			players[attacker].healonhit_frame == GetGameTickCount() &&
 			ItemIsEnabled(Wep_Blutsauger) &&
