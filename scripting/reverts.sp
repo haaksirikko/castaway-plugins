@@ -4450,29 +4450,6 @@ Action SDKHookCB_OnTakeDamage(
 			}
 
 			{
-				// natascha slowdown tracking
-				if (
-					GetItemVariant(Wep_Natascha) >= 1 &&
-					StrEqual(class, "tf_weapon_minigun") &&
-					GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 41 &&
-					!TF2_IsPlayerInCondition(victim, TFCond_Disguised) &&
-					!PlayerIsUbered(victim)
-				) {
-					if (
-						GetItemVariant(Wep_Natascha) == 2 &&
-						TF2_IsPlayerInCondition(victim, TFCond_Healing)
-					) {
-						// slow players being healed regardless
-						TF2_StunPlayer(victim, 0.20, 0.75, TF_STUNFLAG_SLOWDOWN, attacker);
-					}
-					else if (!TF2_IsPlayerInCondition(victim, TFCond_Healing)) {
-						players[victim].stun_frame = GetGameTickCount();
-						players[victim].stun_inflictor = weapon;
-					}
-				}
-			}
-
-			{
 				// direct hit minicrits
 				if (
 					ItemIsEnabled(Wep_DirectHit) &&
@@ -7604,6 +7581,27 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 		if (delta) {
 			players[attacker].healonhit_frame = GetGameTickCount();
 			players[attacker].healonhit_delta = delta;
+		}
+
+		// natascha slowdown
+		float slow_chance = 0.0;
+		if (
+			!victim_disguised &&
+			GetItemVariant(Wep_Natascha) >= 1 &&
+			StrEqual(class, "tf_weapon_minigun") &&
+			(slow_chance = TF2Attrib_HookValueFloat(slow_chance, "mult_onhit_enemyspeed", entity))
+		) {
+			if (!TF2_IsPlayerInCondition(victim, TFCond_Healing)) {
+				players[victim].stun_frame = GetGameTickCount();
+				players[victim].stun_inflictor = entity;
+			}
+			else if (
+				GetItemVariant(Wep_Natascha) == 2 &&
+				GetRandomFloat() < slow_chance
+			) {
+				// slow players being healed regardless
+				TF2_StunPlayer(victim, 0.20, 0.75, TF_STUNFLAG_SLOWDOWN, attacker);
+			}
 		}
 	}
 	return MRES_Ignored;
