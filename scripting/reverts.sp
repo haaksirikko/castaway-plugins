@@ -4340,26 +4340,21 @@ Action SDKHookCB_OnTakeDamage(
 			}
 
 			{
-				// reserve airborne minicrits
-
+				// airborne minicrits
 				if (
-					ItemIsEnabled(Wep_ReserveShooter) &&
-					StrStartsWith(class, "tf_weapon_shotgun") &&
-					GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 415 &&
-					GetEntityFlags(victim) & FL_ONGROUND == 0 &&
-					GetEntProp(victim, Prop_Data, "m_nWaterLevel") == 0
+					(GetEntityFlags(victim) & FL_ONGROUND) == 0 &&
+					GetEntProp(victim, Prop_Data, "m_nWaterLevel") == 0 &&
+					(
+						ItemIsEnabled(Wep_ReserveShooter) && StrStartsWith(class, "tf_weapon_shotgun") &&
+						ItemIsEnabled(Wep_DirectHit) && StrEqual(class, "tf_weapon_rocketlauncher_directhit")
+					) &&
+					(
+						TF2_IsPlayerInCondition(victim, TFCond_KnockedIntoAir) && TF2Attrib_HookValueInt(0, "mini_crit_airborne", weapon) == 1 ||
+						(GetGameTime() - players[attacker].weapon_switch_time) < TF2Attrib_HookValueFloat(0.0, "mini_crit_airborne_deploy", weapon)
+					)
 				) {
-					float time_to_minicrit = TF2Attrib_HookValueFloat(0.0, "mini_crit_airborne_deploy", weapon);
-					if (
-						(GetGameTime() - players[attacker].weapon_switch_time) < time_to_minicrit ||
-						(
-							TF2Attrib_HookValueInt(0, "mini_crit_airborne", weapon) == 1 &&
-							TF2_IsPlayerInCondition(victim, TFCond_KnockedIntoAir)
-						)
-					) {
-						// seems to be the best way to force a minicrit
-						TF2_AddCondition(victim, TFCond_MarkedForDeathSilent, 0.001, 0);
-					}
+					// seems to be the best way to force a minicrit
+					TF2_AddCondition(victim, TFCond_MarkedForDeathSilent, 0.001, 0);
 				}
 			}
 
@@ -4398,12 +4393,12 @@ Action SDKHookCB_OnTakeDamage(
 					GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex") == 230 &&
 					!PlayerIsInvulnerable(victim)
 				) {
-					charge = GetEntPropFloat(weapon, Prop_Send, "m_flChargedDamage");
+					players[attacker].sleeper_piss_duration = 0.0;
+					players[attacker].sleeper_piss_explode = false;
 
+					charge = GetEntPropFloat(weapon, Prop_Send, "m_flChargedDamage");
 					if (charge > 0.0) {
 						players[attacker].sleeper_piss_frame = GetGameTickCount();
-						players[attacker].sleeper_piss_duration = 0.0;
-						players[attacker].sleeper_piss_explode = false;
 
 						// this should cause a jarate application
 						switch (GetItemVariant(Wep_SydneySleeper)) {
@@ -4434,7 +4429,7 @@ Action SDKHookCB_OnTakeDamage(
 
 				if (
 					ItemIsEnabled(Wep_Cleaver) &&
-					damage > 20.0 && // don't count bleed damage
+					damage_custom == TF_CUSTOM_CLEAVER &&
 					StrEqual(class, "tf_weapon_cleaver") &&
 					players[victim].projectile_touch_frame == GetGameTickCount() &&
 					(GetGameTime() - entities[players[victim].projectile_touch_entity].spawn_time) >= 1.0
@@ -4489,24 +4484,11 @@ Action SDKHookCB_OnTakeDamage(
 			}
 
 			{
-				// direct hit minicrits
-				if (
-					ItemIsEnabled(Wep_DirectHit) &&
-					StrEqual(class, "tf_weapon_rocketlauncher_directhit") &&
-					GetEntityFlags(victim) & FL_ONGROUND == 0 &&
-					GetEntProp(victim, Prop_Data, "m_nWaterLevel") == 0 &&
-					TF2_IsPlayerInCondition(victim, TFCond_KnockedIntoAir) == true
-				) {
-					TF2_AddCondition(victim, TFCond_MarkedForDeathSilent, 0.001, 0);
-				}
-			}
-
-			{
 				// Bazaar Bargain head gain
 				if (
 					ItemIsEnabled(Wep_BazaarBargain) &&
-					damage_custom == TF_CUSTOM_HEADSHOT &&
-					players[attacker].bazaar_shot == BAZAAR_LOSE
+					players[attacker].bazaar_shot == BAZAAR_LOSE &&
+					players[attacker].headshot_frame == GetGameTickCount()
 				) {
 					players[attacker].bazaar_shot = BAZAAR_GAIN;
 				}
@@ -4536,7 +4518,7 @@ Action SDKHookCB_OnTakeDamage(
 							) ? 0.60 : 0.70;
 
 							damage_type &= ~(DMG_NOCLOSEDISTANCEMOD | DMG_USEDISTANCEMOD);
-							damage *= ValveRemapVal(GetGameTime() - entities[players[victim].projectile_touch_entity].spawn_time, 0.35 / 2, 0.35, 1.0, falloff);
+							damage *= ValveRemapVal(GetGameTime() - entities[inflictor].spawn_time, 0.35 / 2, 0.35, 1.0, falloff);
 						}
 
 						// Remove bullet damage type (untyped damage) and restore knockback
@@ -7760,7 +7742,7 @@ MRESReturn DHookCallback_CTFWeaponBase_ApplyOnHitAttributes_Pre(int entity, DHoo
 			// Blutsauger and Black Box reverted to a flat heal on hit.
 			target_attrib = heal_attrib;
 		}
-		else if(
+		else if (
 			!victim_disguised &&
 			GetItemVariant(Wep_PocketPistol) == 2 &&
 			StrEqual(class, "tf_weapon_handgun_scout_secondary")
