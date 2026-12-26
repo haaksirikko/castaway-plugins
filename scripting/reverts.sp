@@ -440,9 +440,9 @@ int CWeaponMedigun_m_bAttack2Down;
 int CWeaponMedigun_m_flEndResistCharge;
 int CTFMinigun_m_flStartedFiringAt;
 int CTFMinigun_m_flStartedWindUpAt;
+int CTFPlayer_m_flTauntNextStartTime;
 
 // Offsets loaded from gamedata
-int CTFPlayer_m_flTauntNextStartTime;
 Address CTakeDamageInfo_m_hWeapon;
 Address CTakeDamageInfo_m_flDamage;
 Address CTakeDamageInfo_m_bitsDamageType;
@@ -1026,13 +1026,11 @@ public void OnPluginStart() {
 
 		#define VALIDATE_OFFSET(%1) hook_fail |= ValidateOffset(#%1, %1)
 
-		CTFPlayer_m_flTauntNextStartTime = GameConfGetOffset(conf, "CTFPlayer.m_flTauntNextStartTime");
 		CTakeDamageInfo_m_hWeapon = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_hWeapon"));
 		CTakeDamageInfo_m_flDamage = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_flDamage"));
 		CTakeDamageInfo_m_bitsDamageType = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_bitsDamageType"));
 		CTakeDamageInfo_m_iDamageCustom = view_as<Address>(GameConfGetOffset(conf, "CTakeDamageInfo.m_iDamageCustom"));
 
-		VALIDATE_OFFSET(CTFPlayer_m_flTauntNextStartTime);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_hWeapon);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_flDamage);
 		VALIDATE_OFFSET(CTakeDamageInfo_m_bitsDamageType);
@@ -1052,6 +1050,7 @@ public void OnPluginStart() {
 		CWeaponMedigun_m_flEndResistCharge = DeriveOffsetFromEntProp("CWeaponMedigun", "m_nChargeResistType", conf, "m_flEndResistCharge");
 		CTFMinigun_m_flStartedFiringAt = DeriveOffsetFromEntProp("CTFMinigun", "m_bCritShot", conf, "m_flStartedFiringAt");
 		CTFMinigun_m_flStartedWindUpAt = DeriveOffsetFromEntProp("CTFMinigun", "m_bCritShot", conf, "m_flStartedWindUpAt");
+		CTFPlayer_m_flTauntNextStartTime = DeriveOffsetFromEntProp("CTFPlayer", "m_iSpawnCounter", conf, "m_flTauntNextStartTime");
 
 		delete conf;
 	}
