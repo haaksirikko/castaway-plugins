@@ -2588,20 +2588,25 @@ public void ApplyRevertsToItem(int entity) {
 				}
 			}
 		}
-		case 772: { switch (GetItemVariant(Wep_BabyFace)) {
-			case 0: {
-				TF2Attrib_SetByDefIndex(entity, 419, 25.0); // hype resets on jump
+		case 772: {
+			// common
+			if (ItemIsEnabled(Wep_BabyFace)) {
 				TF2Attrib_SetByDefIndex(entity, 733, 0.0); // lose hype on take damage
 			}
-			case 1: { //release
-				TF2Attrib_SetByDefIndex(entity, 1, 0.70); // damage penalty
-				TF2Attrib_SetByDefIndex(entity, 3, 1.00); // clip size penalty
-				TF2Attrib_SetByDefIndex(entity, 54, 0.65); // move speed penalty
-				TF2Attrib_SetByDefIndex(entity, 106, 0.60); // weapon spread bonus
-				TF2Attrib_SetByDefIndex(entity, 419, 100.0); // hype resets on jump
-				TF2Attrib_SetByDefIndex(entity, 733, 0.0); // lose hype on take damage
+			// specific
+			switch (GetItemVariant(Wep_BabyFace)) {
+				case 0: {
+					TF2Attrib_SetByDefIndex(entity, 419, 25.0); // hype resets on jump
+				}
+				case 1: {
+					TF2Attrib_SetByDefIndex(entity, 1, 0.70); // damage penalty
+					TF2Attrib_SetByDefIndex(entity, 3, 1.00); // clip size penalty
+					TF2Attrib_SetByDefIndex(entity, 54, 0.65); // move speed penalty
+					TF2Attrib_SetByDefIndex(entity, 106, 0.60); // weapon spread bonus
+					TF2Attrib_SetByDefIndex(entity, 419, 100.0); // hype resets on jump
+				}
 			}
-		}}
+		}
 		case 40, 1146: {
 			// common for non-airblast
 			if (GetItemVariant(Wep_Backburner) >= 1) {
@@ -2609,6 +2614,7 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 356, 1.0); // No airblast
 				TF2Attrib_SetByDefIndex(entity, 783, 0.0); // Extinguishing teammates restores 0 health
 			}
+			// specific
 			switch (GetItemVariant(Wep_Backburner)) {
 				case 0: {
 					TF2Attrib_SetByDefIndex(entity, 2, 1.1); // +10% damage bonus
@@ -2634,7 +2640,7 @@ public void ApplyRevertsToItem(int entity) {
 		}}
 		case 237: { if (GetItemVariant(Wep_RocketJumper) == 1) {
 			TF2Attrib_SetByDefIndex(entity, 15, 1.0); // crit mod disabled
-			TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot_pick_up_intelligence
+			TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot pick up intelligence
 		}}
 		case 730: { if (ItemIsEnabled(Wep_Beggars)) {
 			TF2Attrib_SetByDefIndex(entity, 100, 1.0); // blast radius decreased
@@ -2718,16 +2724,16 @@ public void ApplyRevertsToItem(int entity) {
 			TF2Attrib_SetByDefIndex(entity, 335, 1.25); // +25% clip size
 			TF2Attrib_SetByDefIndex(entity, 869, 0.0); // Minicrits whenever it would normally crit
 		}}
-		case 163: { switch (GetItemVariant(Wep_CritCola)) {
-			case 0, 1: {
-				TF2Attrib_SetByDefIndex(entity, 798, 1.10); // +10% damage vulnerability while under the effect
+		case 163: {
+			// common
+			if (ItemIsEnabled(Wep_CritCola)) {
 				TF2Attrib_SetByDefIndex(entity, 814, 0.0); // no mark-for-death on attack
 			}
-			case 2: {
-				TF2Attrib_SetByDefIndex(entity, 814, 0.0); // no mark-for-death on attack
-				// Mini-crit vulnerability handled elsewhere
-			}
-		}}
+			// specific
+			switch (GetItemVariant(Wep_CritCola)) { case 0, 1: {
+				TF2Attrib_SetByDefIndex(entity, 798, 1.10); // +10% damage vulnerability while active
+			}}
+		}
 		case 231: {
 			// common
 			if (ItemIsEnabled(Wep_Darwin)) {
@@ -2758,7 +2764,7 @@ public void ApplyRevertsToItem(int entity) {
 			// specific
 			switch (GetItemVariant(Wep_Enforcer)) {
 				case 0: {
-					TF2Attrib_SetByDefIndex(entity, 410, 1.0 / 1.2); // -16.667% damage bonus while disguised; cancels out the 20% dmg bonus
+					TF2Attrib_SetByDefIndex(entity, 410, 1.0 / 1.2); // -16.7% damage bonus while disguised; cancel out the damage bonus
 				}
 				case 1: {
 					TF2Attrib_SetByDefIndex(entity, 5, 1.00); // 0% slower firing speed
@@ -2770,29 +2776,36 @@ public void ApplyRevertsToItem(int entity) {
 		}
 		case 128, 775: { if (ItemIsEnabled(Wep_Pickaxe)) {
 			TF2Attrib_SetByDefIndex(entity, 115, 0.0); // Damage increases as user becomes injured (display only)
+			TF2Attrib_SetByDefIndex(entity, 128, 0.0); // When weapon is active:
 			TF2Attrib_SetByDefIndex(entity, 235, 2.0); // Move speed increases as user becomes injured
 			TF2Attrib_SetByDefIndex(entity, 236, 1.0); // Blocks healing when in use
 			TF2Attrib_SetByDefIndex(entity, 740, 1.0); // 0% less healing from Medic sources
-			if (index == 775)
+			if (index == 775) {
 				TF2Attrib_SetByDefIndex(entity, 414, 0.0); // self mark for death
+			}
 		}}
 		case 225, 574: { if (ItemIsEnabled(Wep_EternalReward)) {
 			TF2Attrib_SetByDefIndex(entity, 34, 1.00); // mult cloak meter consume rate
 			TF2Attrib_SetByDefIndex(entity, 155, 1.00); // cannot disguise
 		}}
-		case 426: { switch (GetItemVariant(Wep_Eviction)) {
-			case 0: {
-				TF2Attrib_SetByDefIndex(entity, 852, 1.20); // mult_dmgtaken_active
+		case 426: {
+			// common
+			if (ItemIsEnabled(Wep_Eviction)) {
 				TF2Attrib_SetByDefIndex(entity, 855, 0.0); // mod maxhealth drain rate
 			}
-			case 1: {
-				TF2Attrib_SetByDefIndex(entity, 6, 0.50); // +50% faster firing speed
-				TF2Attrib_SetByDefIndex(entity, 851, 1.00); // +0% faster move speed on wearer
-				TF2Attrib_SetByDefIndex(entity, 855, 0.0); // mod maxhealth drain rate
+			// specific
+			switch (GetItemVariant(Wep_Eviction)) {
+				case 0: {
+					TF2Attrib_SetByDefIndex(entity, 852, 1.20); // mult dmgtaken active
+				}
+				case 1: {
+					TF2Attrib_SetByDefIndex(entity, 6, 0.50); // +50% faster firing speed
+					TF2Attrib_SetByDefIndex(entity, 851, 1.0); // +0% faster move speed on wearer
+				}
 			}
-		}}
+		}
 		case 331: {
-			// common (also pre-Jungle Inferno)
+			// common
 			if (ItemIsEnabled(Wep_FistsSteel)) {
 				TF2Attrib_SetByDefIndex(entity, 853, 1.0); // mult patient overheal penalty active
 				TF2Attrib_SetByDefIndex(entity, 854, 1.0); // mult health fromhealers penalty active
@@ -2823,11 +2836,11 @@ public void ApplyRevertsToItem(int entity) {
 			}
 			// specific
 			switch (GetItemVariant(Wep_GRU)) {
-				case 0: { // Pre-Tough Break
+				case 0: {
 					TF2Attrib_SetByDefIndex(entity, 1, 0.75); // damage penalty
 					TF2Attrib_SetByDefIndex(entity, 414, 3.0); // self mark for death
 				}
-				case 1: { // Pre-Pyromania
+				case 1: {
 					TF2Attrib_SetByDefIndex(entity, 1, 0.50); // damage penalty
 					TF2Attrib_SetByDefIndex(entity, 191, -6.0); // active health degen
 				}
@@ -2842,16 +2855,17 @@ public void ApplyRevertsToItem(int entity) {
 		case 812, 833: { if (ItemIsEnabled(Wep_Cleaver)) {
 			TF2Attrib_SetByDefIndex(entity, 437, 65536.0); // 100% critical hit vs stunned players
 		}}
-		case 329: { switch (GetItemVariant(Wep_Jag)) {
-			case 0: {
-				TF2Attrib_SetByDefIndex(entity, 775, 1.00); // -0% damage penalty vs buildings
+		case 329: {
+			// common
+			if (ItemIsEnabled(Wep_Jag)) {
+				TF2Attrib_SetByDefIndex(entity, 775, 1.0); // -0% damage penalty vs buildings
 			}
-			case 1: {
-				TF2Attrib_SetByDefIndex(entity, 6, 1.00); // +0% faster firing speed
-				TF2Attrib_SetByDefIndex(entity, 95, 1.00); // -0% slower repair rate
-				TF2Attrib_SetByDefIndex(entity, 775, 1.00); // -0% damage penalty vs buildings
+			// specific
+			if (GetItemVariant(Wep_Jag) == 1) {
+				TF2Attrib_SetByDefIndex(entity, 6, 1.0); // +0% faster firing speed
+				TF2Attrib_SetByDefIndex(entity, 95, 1.0); // -0% slower repair rate
 			}
-		}}
+		}
 		case 414: { if (ItemIsEnabled(Wep_LibertyLauncher)) {
 			TF2Attrib_SetByDefIndex(entity, 1, 1.00); // damage penalty
 			TF2Attrib_SetByDefIndex(entity, 3, 0.75); // clip size penalty
@@ -2874,20 +2888,24 @@ public void ApplyRevertsToItem(int entity) {
 		}
 #if defined MEMORY_PATCHES
 		case 222, 1121: { if (ItemIsEnabled(Wep_MadMilk)) {
-			TF2Attrib_SetByDefIndex(entity, 784, 1.0); // extinguish_reduces_cooldown
+			TF2Attrib_SetByDefIndex(entity, 784, 1.0); // extinguish reduces cooldown
 		}}
 #endif
-		case 41: { switch (GetItemVariant(Wep_Natascha)) {
-			case 1: {
-				TF2Attrib_SetByDefIndex(entity, 76, 1.50); // +50% max primary ammo on wearer
+		case 41: {
+			// common for pre-gunmettle
+			if (ItemIsEnabled(Wep_Natascha)) {
 				TF2Attrib_SetByDefIndex(entity, 738, 1.0); // 0% damage resistance when below 50% health and spun up
 			}
-			case 2: {
-				TF2Attrib_SetByDefIndex(entity, 86, 1.0); // 0% slower spin up time
-				TF2Attrib_SetByDefIndex(entity, 738, 1.0); // 0% damage resistance when below 50% health and spun up
+			// specific
+			switch (GetItemVariant(Wep_Natascha)) {
+				case 1: {
+					TF2Attrib_SetByDefIndex(entity, 76, 1.50); // +50% max primary ammo on wearer
+				}
+				case 2: {
+					TF2Attrib_SetByDefIndex(entity, 86, 1.0); // 0% slower spin up time
+				}
 			}
-			// no distance falloff for natascha slowdown handled elsewhere
-		}}
+		}
 		case 1153: { if (ItemIsEnabled(Wep_PanicAttack)) {
 			TF2Attrib_SetByDefIndex(entity, 1, 1.00); // -0% damage penalty
 			TF2Attrib_SetByDefIndex(entity, 45, 1.00); // +0% bullets per shot
@@ -2908,10 +2926,9 @@ public void ApplyRevertsToItem(int entity) {
 			case 1: {
 				TF2Attrib_SetByDefIndex(entity, 357, 1.20); // +20% buff duration (hidden)
 			}
-			// full health on taunt, MMMPH meter reduction, and defense buff handled elsewhere
 		}}
 		case 773: {
-			// common for variants before Jungle Inferno
+			// common for pre-inferno
 			if (
 				ItemIsEnabled(Wep_PocketPistol) &&
 				GetItemVariant(Wep_PocketPistol) != 1
@@ -2919,22 +2936,21 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 3, 1.0); // -0% clip size
 				TF2Attrib_SetByDefIndex(entity, 5, 1.25); // 25% slower firing speed
 				TF2Attrib_SetByDefIndex(entity, 6, 1.0); // +0% faster firing speed
+				TF2Attrib_SetByDefIndex(entity, 275, 1.0); // Wearer never takes falling damage
 			}
 			// specific
 			switch (GetItemVariant(Wep_PocketPistol)) {
-				case 0: { // Release Pocket Pistol
+				case 0: {
 					TF2Attrib_SetByDefIndex(entity, 16, 0.0); // On Hit: Gain up to +0 health
 					TF2Attrib_SetByDefIndex(entity, 26, 15.0); // +15 max health on wearer
 					TF2Attrib_SetByDefIndex(entity, 61, 1.50); // 50% fire damage vulnerability on wearer
 					TF2Attrib_SetByDefIndex(entity, 128, 0.0); // When weapon is active:
-					TF2Attrib_SetByDefIndex(entity, 275, 1.0); // Wearer never takes falling damage
 				}
-				case 1: { // Pre-Blue Moon Pocket Pistol
+				case 1: {
 					TF2Attrib_SetByDefIndex(entity, 16, 7.0); // On Hit: Gain up to +7 health
 				}
-				case 2: { // Pre-Jungle Inferno Pocket Pistol
+				case 2: {
 					TF2Attrib_SetByDefIndex(entity, 16, 5.0); // On Hit: Gain up to +5 health
-					TF2Attrib_SetByDefIndex(entity, 275, 1.0); // Wearer never takes falling damage
 					TF2Attrib_SetByDefIndex(entity, 412, 1.20); // 20% damage vulnerability on wearer
 				}
 			}
@@ -2943,35 +2959,34 @@ public void ApplyRevertsToItem(int entity) {
 			TF2Attrib_SetByDefIndex(entity, 283, 0.0); // Projectile penetrates enemy targets; make attrib visible but does nothing
 		}}
 		case 214: {
-			// common (also pre-Gun Mettle)
+			// common
 			if (ItemIsEnabled(Wep_Powerjack)) {
 				TF2Attrib_SetByDefIndex(entity, 180, 75.0); // +75 health restored on kill
 			}
-			// common for pre-2013
+			// specific
 			if (GetItemVariant(Wep_Powerjack) >= 1) {
 				TF2Attrib_SetByDefIndex(entity, 107, 1.0); // +0% faster move speed on wearer
 				TF2Attrib_SetByDefIndex(entity, 128, 0.0); // When weapon is active:
 				TF2Attrib_SetByDefIndex(entity, 412, 1.0); // 0% damage vulnerability on wearer
 			}
-			// specific
 			switch (GetItemVariant(Wep_Powerjack)) {
-				case 1: { // Release Powerjack (2010)
+				case 1: {
 					TF2Attrib_SetByDefIndex(entity, 2, 1.25); // +25% damage bonus
 					TF2Attrib_SetByDefIndex(entity, 15, 0.0); // No random critical hits
 				}
-				case 2: { // Pre-Summer 2013 Powerjack
+				case 2: {
 					TF2Attrib_SetByDefIndex(entity, 206, 1.2); // +20% damage from melee sources while active
 				}
 			}
 			// Overheal on kill handled elsewhere
 		}
 		case 404: { if (ItemIsEnabled(Wep_Persian)) {
-			TF2Attrib_SetByDefIndex(entity, 77, 1.00); // -0% max primary ammo on wearer
-			TF2Attrib_SetByDefIndex(entity, 79, 1.00); // -0% max secondary ammo on wearer
-			TF2Attrib_SetByDefIndex(entity, 249, 2.00); // +100% increase in charge recharge rate
-			TF2Attrib_SetByDefIndex(entity, 258, 1.0); // Ammo collected from ammo boxes becomes health (doesn't work, using a DHook instead)
-			TF2Attrib_SetByDefIndex(entity, 778, 0.00); // Melee hits refill 0% of your charge meter
-			TF2Attrib_SetByDefIndex(entity, 782, 0.0); // Ammo boxes collected also (don't) give Charge
+			TF2Attrib_SetByDefIndex(entity, 77, 1.0); // -0% max primary ammo on wearer
+			TF2Attrib_SetByDefIndex(entity, 79, 1.0); // -0% max secondary ammo on wearer
+			TF2Attrib_SetByDefIndex(entity, 249, 2.0); // +100% increase in charge recharge rate
+			TF2Attrib_SetByDefIndex(entity, 258, 1.0); // Ammo collected from ammo boxes becomes health (doesn't work as-is)
+			TF2Attrib_SetByDefIndex(entity, 778, 0.0); // Melee hits refill 0% of your charge meter
+			TF2Attrib_SetByDefIndex(entity, 782, 0.0); // Ammo boxes collected also (don't) refill your charge meter
 		}}
 		case 57: { if (ItemIsEnabled(Wep_Razorback)) {
 			TF2Attrib_SetByDefIndex(entity, 800, 1.0); // -0% maximum overheal on wearer
@@ -2988,7 +3003,7 @@ public void ApplyRevertsToItem(int entity) {
 			TF2Attrib_SetByDefIndex(entity, 670, 0.50); // Max charge time decreased by 50%
 		}}
 		case 810, 831: { if (ItemIsEnabled(Wep_RedTape)) {
-			TF2Attrib_SetByDefIndex(entity, 433, 0.9); // sapper_degenerates_buildings
+			TF2Attrib_SetByDefIndex(entity, 433, 0.9); // sapper degenerates buildings
 		}}
 		case 997: {
 			// common
@@ -3007,7 +3022,7 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 415: {
-			// common for variants before Tough Break
+			// common for pre-toughbreak
 			if (
 				ItemIsEnabled(Wep_ReserveShooter) &&
 				GetItemVariant(Wep_ReserveShooter) != 1
@@ -3069,13 +3084,14 @@ public void ApplyRevertsToItem(int entity) {
 			}
 		}
 		case 220: {
-			// common (also pre-Manniversary Shortstop)
+			// common
 			if (ItemIsEnabled(Wep_Shortstop)) {
+				TF2Attrib_SetByDefIndex(entity, 128, 0.0); // When weapon is active:
 				TF2Attrib_SetByDefIndex(entity, 241, 1.0); // reload time increased hidden
 				TF2Attrib_SetByDefIndex(entity, 534, 1.0); // airblast vulnerability multiplier hidden
 				TF2Attrib_SetByDefIndex(entity, 535, 1.0); // damage force increase hidden
 			}
-			// Release Shortstop
+			// specific
 			if (GetItemVariant(Wep_Shortstop) == 1) {
 				TF2Attrib_SetByDefIndex(entity, 182, 0.5); // On Hit: Slow target movement by 40% for 0.5s
 			}
@@ -3089,15 +3105,16 @@ public void ApplyRevertsToItem(int entity) {
 				TF2Attrib_SetByDefIndex(entity, 175, 0.0); // jarate duration
 			}
 		}}
-		case 448: { switch (GetItemVariant(Wep_SodaPopper)) {
-			case 0: {
+		case 448: {
+			// common
+			if (ItemIsEnabled(Wep_SodaPopper)) {
 				TF2Attrib_SetByDefIndex(entity, 793, 0.0); // hype on damage
 			}
-			case 1: {
+			// specific
+			if (GetItemVariant(Wep_SodaPopper) == 1) {
 				TF2Attrib_SetByDefIndex(entity, 15, 0.0); // crit mod disabled
-				TF2Attrib_SetByDefIndex(entity, 793, 0.0); // hype on damage
 			}
-		}}
+		}
 		case 413: { if (ItemIsEnabled(Wep_Solemn)) {
 			TF2Attrib_SetByDefIndex(entity, 5, 1.0); // fire rate penalty
 		}}
@@ -3135,7 +3152,7 @@ public void ApplyRevertsToItem(int entity) {
 			}
 			// specific
 			if (GetItemVariant(Wep_StickyJumper) >= 1) {
-				TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot_pick_up_intelligence
+				TF2Attrib_SetByDefIndex(entity, 400, 0.0); // cannot pick up intelligence
 			}
 			if (GetItemVariant(Wep_StickyJumper) == 2) {
 				TF2Attrib_SetByDefIndex(entity, 15, 1.0); // crit mod disabled
@@ -3229,8 +3246,9 @@ public void ApplyRevertsToItem(int entity) {
 	) {
 		TF2Attrib_SetByDefIndex(entity, 781, 0.0); // is a sword
 
-		if (!StrEqual(class, "tf_weapon_sword"))
+		if (!StrEqual(class, "tf_weapon_sword")) {
 			TF2Attrib_SetByDefIndex(entity, 264, 1.50); // melee range multiplier
+		}
 	}
 
 	RequestFrame(ApplyRevertsToItem_PostFrame, EntIndexToEntRef(entity));
