@@ -2893,7 +2893,7 @@ public void ApplyRevertsToItem(int entity) {
 #endif
 		case 41: {
 			// common for pre-gunmettle
-			if (ItemIsEnabled(Wep_Natascha)) {
+			if (GetItemVariant(Wep_Natascha) >= 1) {
 				TF2Attrib_SetByDefIndex(entity, 738, 1.0); // 0% damage resistance when below 50% health and spun up
 			}
 			// specific
